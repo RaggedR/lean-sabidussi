@@ -1,0 +1,412 @@
+\documentclass[11pt]{article}
+
+% ---------------------------------------------------------------------------
+%  intro-to-lean.tex  —  "Just enough Lean to read the Sabidussi formalization"
+%  Companion to the lean-sabidussi repository.  Compile with: tectonic intro-to-lean.tex
+%  Requires the JuliaMono font (https://juliamono.netlify.app) for the code glyphs.
+% ---------------------------------------------------------------------------
+
+\usepackage[a4paper,margin=0.95in]{geometry}
+\usepackage{fontspec}
+\usepackage{fvextra}          % fancyvrb + line-breaking; renders unicode code in order
+\usepackage{amssymb,amsmath}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage[colorlinks=true,linkcolor=black,urlcolor=teal,citecolor=black]{hyperref}
+
+% JuliaMono carries the full set of Lean glyphs (⧸ ≃ • ⁻¹ Γ ∀ …).
+\setmonofont{JuliaMono}[Scale=0.80]
+
+\definecolor{framegray}{RGB}{120,120,120}
+\definecolor{bgcode}{RGB}{248,248,245}
+
+% Display Lean code.  Verbatim keeps characters in source order (listings reorders them).
+\DefineVerbatimEnvironment{lean}{Verbatim}{%
+  fontsize=\small, breaklines=true,
+  frame=single, framerule=0.4pt, rulecolor=\color{framegray},
+  framesep=7pt, xleftmargin=2pt, xrightmargin=2pt}
+
+% Inline Lean.  \texttt is JuliaMono; escape _ as \_ inside.
+\newcommand{\lc}[1]{\texttt{\small #1}}
+
+\title{\bfseries Just Enough Lean to Read a Proof\\[0.3em]
+  \large A tour of the \texttt{lean-sabidussi} formalization}
+\author{Robin Langer}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+This note teaches only as much Lean~4 as you need to read one real development:
+the machine-checked proof of \emph{Sabidussi's representation theorem} for
+vertex-transitive graphs, and \emph{Lorimer's theorem} for symmetric ones. No prior
+Lean is assumed. Group theory and graph theory are. By the end you should be able to
+open any file in the repository and follow it. The whole development is 736 lines of
+Lean~4 with zero \lc{sorry}, and every headline theorem reduces to Lean's three
+foundational axioms --- a fact the continuous-integration build re-checks on every push.
+\end{abstract}
+
+% ===========================================================================
+\section{The point of doing this at all}
+
+A proof assistant is a program that checks a proof the way a compiler checks a type.
+You write definitions and theorems in a formal language. A small, fixed \emph{kernel}
+verifies every inference. Nothing is taken on faith, and nothing is waved through.
+
+Two words carry the weight of the claim ``machine-checked,'' so it is worth being
+precise about them.
+
+\begin{description}[leftmargin=1.4em,style=nextline]
+\item[\lc{sorry}] is Lean's placeholder for an admitted gap --- ``trust me here.'' A
+  development with even one \lc{sorry} proves nothing past that hole. This repository
+  has \textbf{zero}. You can check: \lc{grep -r sorry} finds only this sentence's worth
+  of commentary, never a proof.
+\item[\lc{\#print axioms}] asks Lean to trace a theorem all the way down and list the
+  axioms it ultimately rests on. A clean report reads
+  \lc{[propext, Classical.choice, Quot.sound]} --- propositional extensionality, the
+  axiom of choice, and the soundness of quotients. These are the standard foundations of
+  ordinary mathematics. Anything else in that list --- above all \lc{sorryAx}, the token
+  a \lc{sorry} leaves behind --- would be a red flag.
+\end{description}
+
+So ``zero \lc{sorry}'' here is not a promise. It is a property the computer verifies,
+and the CI badge is red unless it holds. That is the whole reason to formalize: the
+claim becomes checkable by anyone, forever, without trusting the author.
+
+% ===========================================================================
+\section{Just enough Lean 4}
+
+Lean is both a programming language and a proof language. The same syntax that defines a
+function also states and proves a theorem. Here are the pieces that appear in this
+development, and nothing more.
+
+\subsection{Terms, types, and propositions}
+
+Everything has a type, written \lc{x : T} (``\lc{x} has type \lc{T}''). A definition
+introduces a named term:
+\begin{lean}
+def two : Nat := 1 + 1
+\end{lean}
+Types themselves have a type. \lc{Nat : Type}, and \lc{Type : Type 1}, and so on up a
+hierarchy. When a definition should work at any level we write \lc{Type*} and let Lean
+fill in the level. One universe is special: \lc{Prop}, the type of \emph{propositions}.
+The reason it is special is the idea the rest of this note leans on:
+
+\begin{quote}
+\emph{A proposition is a type, and a proof of it is a term of that type.}
+\end{quote}
+
+To prove \lc{P} is to exhibit an inhabitant of \lc{P}. ``Theorem'' and ``definition'' are
+therefore the same operation --- \lc{theorem} is just \lc{def} with a \lc{Prop}-valued
+type --- which is why a proof can be built, stored, and passed around like any other value.
+
+\subsection{Arguments: explicit, implicit, instance}
+
+A function argument comes in three brackets, and all three appear constantly below.
+\begin{description}[leftmargin=1.4em,style=nextline]
+\item[\lc{(x : T)}] an ordinary explicit argument.
+\item[\lc{\{x : T\}}] an \emph{implicit} argument, which Lean infers from context. We
+  write \lc{{V : Type*}} because the ambient vertex type is almost always clear.
+\item[\lc{[Group G]}] an \emph{instance} argument --- a typeclass assumption. It says
+  ``assume \lc{G} carries a group structure,'' and Lean finds that structure
+  automatically by a background search. This is how ``let $G$ be a group acting on $V$''
+  becomes \lc{[Group G] [MulAction G V]}.
+\end{description}
+
+\subsection{Typeclasses: \texttt{class} and \texttt{instance}}
+
+A \lc{class} packages structure-plus-axioms that a type may carry; an \lc{instance}
+supplies it. Mathlib's \lc{Group}, \lc{Subgroup}, and \lc{MulAction G V} (``\lc{G} acts
+on \lc{V}'') are classes. The scalar action is written \lc{g • v}. When we prove
+\begin{lean}
+instance isVertexTransitive : IsVertexTransitive G (G ⧸ H) (cosetGraph H D hD) where ...
+\end{lean}
+we are registering a fact for the automatic search to find later, not just stating it.
+
+\subsection{Structures and the anonymous constructor}
+
+A \lc{structure} bundles fields. When the fields are \emph{proofs}, a structure is
+exactly ``these axioms all hold'' as a single object. We will meet \lc{IsConnectionSet}
+below: a structure with three proof fields. To build one you supply its fields, often
+with the anonymous constructor \lc{⟨…, …, …⟩}, which just means ``the tuple of these.''
+Conversely \lc{obtain ⟨g, hg⟩ := h} \emph{destructures} an existing bundle --- here,
+pulling a witness \lc{g} and its property \lc{hg} out of an existence proof.
+
+\subsection{Sets, subgroups, and quotients}
+
+\lc{Set G} is a set of elements of \lc{G}; \lc{Subgroup G} a bundled subgroup. The object
+at the heart of the construction is the \emph{left-coset space} \lc{G ⧸ H}, Lean's
+notation for $G/H$. The map \lc{QuotientGroup.mk x} sends $x \in G$ to its coset $xH$;
+in comments this is often written \lc{⟦x⟧}.
+
+Cosets need care: to define something on \lc{G ⧸ H} by choosing a representative, you must
+prove the choice does not matter. Two tools do this, and both show up verbatim in the code.
+\begin{description}[leftmargin=1.4em,style=nextline]
+\item[\lc{Quotient.liftOn₂ q₁ q₂ f h}] defines a value on two cosets by a function
+  \lc{f} of representatives, \emph{together with} a proof \lc{h} that \lc{f} respects the
+  coset relation. The proof obligation is not optional --- it is an argument.
+\item[\lc{Quotient.inductionOn}] proves a statement about a coset by proving it for an
+  arbitrary representative. ``To check a property of $xH$, check it for $x$.''
+\end{description}
+
+\subsection{Equivalences and isomorphisms}
+
+\lc{V ≃ W} is an \lc{Equiv}: a bundled bijection (a \lc{toFun}, an \lc{invFun}, and the
+two round-trip proofs \lc{left\_inv}, \lc{right\_inv}). A \emph{graph} isomorphism
+\lc{Γ ≃g Γ'} adds one thing: it preserves adjacency in both directions, packaged as the
+field \lc{map\_rel\_iff'}. The representation theorem is, in the end, the construction of
+one particular \lc{≃g}.
+
+\subsection{Theorems and the handful of tactics used}
+
+A proof is written \lc{theorem name : statement := by} followed by \emph{tactics} --- a
+script that transforms the goal until it closes. You do not need to run them to read them;
+each line below is annotated in the source with a \lc{--} comment. The tactics that occur:
+\lc{intro} (assume a hypothesis), \lc{exact} (give the term that finishes the goal),
+\lc{obtain} (destructure, as above), \lc{rw} (rewrite by an equation), \lc{simp}
+(simplify by known lemmas), \lc{refine} (give a term with holes to fill), \lc{change}
+(rewrite the goal to a definitionally equal one), \lc{calc} (a chain of equalities), and
+\lc{group} (discharge any identity that holds in every group). That is the whole
+vocabulary for 736 lines.
+
+% ===========================================================================
+\section{The mathematics, in one page}
+
+Fix a group $G$, a subgroup $H$, and a set $D \subseteq G$. The \textbf{coset graph}
+$\mathrm{Sab}(G,H,D)$ has the left cosets $G/H$ as vertices, with $xH$ adjacent to $yH$
+exactly when $x^{-1}y \in D$. For this to be a well-defined simple graph, $D$ must be a
+\emph{connection set}: stable under left and right multiplication by $H$ (a union of
+$(H,H)$-double cosets), closed under inversion ($D = D^{-1}$, giving an undirected graph),
+and disjoint from $H$ (no loops). When $H = \bot$ is trivial, $G/H \cong G$ and the
+construction is the Cayley graph $\mathrm{Cay}(G,D)$ --- so coset graphs are Cayley's idea
+with a point stabilizer allowed.
+
+\textbf{Sabidussi's theorem} (1964) says this construction is \emph{everything}: a graph
+is vertex-transitive if and only if it is isomorphic to some $\mathrm{Sab}(G,H,D)$. The
+proof is orbit--stabilizer made geometric. Take $G$ acting transitively on the vertices,
+pick a basepoint $v$, and let $D = \{\,g : v \sim g\cdot v\,\}$. The bijection
+$V \simeq G/G_v$ then \emph{is} a graph isomorphism.
+
+\textbf{Lorimer's theorem} refines this for \emph{symmetric} (arc-transitive) graphs: the
+connection set is forced to be a single double coset $HaH$, where $a$ is an involution
+swapping the two ends of an edge. Conversely every such $HaH$ yields an arc-transitive
+graph. The \textbf{quotient theorem} closes the circle: quotienting
+$\mathrm{Sab}(G,H,D)$ by an overgroup $H \le K \le G$ gives $\mathrm{Sab}(G,K,KDK)$, so a
+quotient of a symmetric graph is again symmetric.
+
+These are the four headline results. The rest of this note is how each becomes Lean.
+
+% ===========================================================================
+\section{Reading the formalization}
+
+\subsection{Group actions on graphs (\texttt{GraphAction.lean})}
+
+The base notion is an action that preserves adjacency. It is a one-field class.
+\begin{lean}
+class GraphAction (G : Type*) (V : Type*) [Group G] [MulAction G V]
+    (Γ : SimpleGraph V) : Prop where
+  adj_smul : ∀ (g : G) (u v : V), Γ.Adj u v → Γ.Adj (g • u) (g • v)
+\end{lean}
+For a \emph{group} action the implication upgrades to an equivalence (apply it to $g$ and
+to $g^{-1}$), proved as \lc{adj\_smul\_iff}. Transitivity notions are then layered on by
+extending this class:
+\begin{lean}
+class IsArcTransitive (G : Type*) (V : Type*) [Group G] [MulAction G V]
+    (Γ : SimpleGraph V) : Prop extends GraphAction G V Γ where
+  arc_transitive : ∀ u₁ v₁ u₂ v₂ : V, Γ.Adj u₁ v₁ → Γ.Adj u₂ v₂ →
+    ∃ g : G, g • u₁ = u₂ ∧ g • v₁ = v₂
+\end{lean}
+and locally, the stabilizer of $v$ acts transitively on its neighbours:
+\begin{lean}
+def IsLocallyTransitive (G : Type*) (V : Type*) [Group G] [MulAction G V]
+    (Γ : SimpleGraph V) (v : V) : Prop :=
+  ∀ w₁ w₂ : V, Γ.Adj v w₁ → Γ.Adj v w₂ →
+    ∃ g : G, g • v = v ∧ g • w₁ = w₂
+\end{lean}
+
+The classical slogan \emph{symmetric $=$ vertex-transitive $+$ locally transitive} is a
+theorem, and its proof is short enough to read line by line. It is the best first proof to
+meet, because the tactic script reads like the mathematics.
+\begin{lean}
+theorem isArcTransitive_of_vertexTransitive_locallyTransitive
+    [Group G] [MulAction G V] (Γ : SimpleGraph V) [IsVertexTransitive G V Γ]
+    (hlocal : ∀ v : V, IsLocallyTransitive G V Γ v) :
+    IsArcTransitive G V Γ where
+  arc_transitive := by
+    intro u₁ v₁ u₂ v₂ h₁ h₂
+    -- Step 1: by vertex-transitivity, find g sending u₁ to u₂
+    obtain ⟨g, hg⟩ := MulAction.exists_smul_eq G u₁ u₂
+    -- Step 2: g • v₁ is a neighbor of u₂ = g • u₁
+    have hadj : Γ.Adj u₂ (g • v₁) := by
+      rw [← hg]
+      exact GraphAction.adj_smul g u₁ v₁ h₁
+    -- Step 3: local transitivity at u₂ gives h fixing u₂, sending g • v₁ to v₂
+    obtain ⟨h, hhu₂, hhv⟩ := hlocal u₂ (g • v₁) v₂ hadj h₂
+    -- Step 4: h * g does both
+    exact ⟨h * g, by rw [mul_smul, hg, hhu₂], by rw [mul_smul, hhv]⟩
+\end{lean}
+Read the four comments as a paragraph. Move $u_1$ to $u_2$ by vertex-transitivity; its
+partner $v_1$ lands on a neighbour of $u_2$; local transitivity rotates that neighbour onto
+$v_2$ while fixing $u_2$; the composite $hg$ sends the whole arc $(u_1,v_1)$ to
+$(u_2,v_2)$. The final \lc{⟨h * g, …, …⟩} is the witness and its two verifications.
+
+\subsection{The coset graph (\texttt{CosetGraph.lean})}
+
+First the connection-set conditions, as a structure of three proofs --- precisely the three
+bullet points from the mathematics section.
+\begin{lean}
+structure IsConnectionSet (H : Subgroup G) (D : Set G) : Prop where
+  double_coset_stable : ∀ d ∈ D, ∀ h₁ ∈ (H : Set G), ∀ h₂ ∈ (H : Set G), h₁ * d * h₂ ∈ D
+  inv_mem : ∀ d ∈ D, d⁻¹ ∈ D
+  disjoint : Disjoint D ↑H
+\end{lean}
+Now the graph itself. Notice that adjacency is defined \emph{through} \lc{Quotient.liftOn₂},
+so the definition cannot even be written down without discharging its well-definedness ---
+the proof that $x^{-1}y \in D$ is independent of which representatives of the two cosets you
+picked. That proof is exactly where \lc{double\_coset\_stable} is used.
+\begin{lean}
+noncomputable def SimpleGraph.cosetGraph (H : Subgroup G) (D : Set G)
+    (hD : IsConnectionSet H D) : SimpleGraph (G ⧸ H) where
+  Adj q₁ q₂ := Quotient.liftOn₂ q₁ q₂ (fun x y => x⁻¹ * y ∈ D)
+    (fun a₁ b₁ a₂ b₂ h₁ h₂ => by ...)   -- well-defined: uses hD.double_coset_stable
+  symm := ...                            -- undirected: uses hD.inv_mem
+  loopless := ...                        -- no loops: uses hD.one_not_mem
+\end{lean}
+The payoff is a clean rewriting lemma: on representatives, adjacency is just membership.
+\begin{lean}
+@[simp] theorem adj_mk (x y : G) :
+    (cosetGraph H D hD).Adj (QuotientGroup.mk x) (QuotientGroup.mk y) ↔ x⁻¹ * y ∈ D :=
+  Iff.rfl
+\end{lean}
+The word \lc{Iff.rfl} is doing something quietly strong: the two sides are
+\emph{definitionally} equal, so the proof is ``by definition.'' Finally, left multiplication
+is a graph action and is transitive on cosets, so coset graphs are vertex-transitive ---
+registered as instances for later search:
+\begin{lean}
+instance isVertexTransitive : IsVertexTransitive G (G ⧸ H) (cosetGraph H D hD) where
+  pretransitive := MulAction.isPretransitive_quotient G H
+\end{lean}
+
+\subsection{Sabidussi's representation theorem (\texttt{Representation.lean})}
+
+Fix a graph action and a basepoint $v$. The connection set is the set of group elements
+that move $v$ to a neighbour:
+\begin{lean}
+def connectionSet (G : Type*) [Group G] [MulAction G V]
+    (Γ : SimpleGraph V) [GraphAction G V Γ] (v : V) : Set G :=
+  {g : G | Γ.Adj v (g • v)}
+\end{lean}
+and it satisfies the three axioms --- so it slots straight into \lc{cosetGraph}:
+\begin{lean}
+theorem isConnectionSet :
+    IsConnectionSet (MulAction.stabilizer G v) (connectionSet G Γ v) where
+  double_coset_stable _ hd _ hh₁ _ hh₂ := double_coset_stable v hd hh₁ hh₂
+  inv_mem _ hd := inv_mem v hd
+  disjoint := disjoint_stabilizer v
+\end{lean}
+The bijection is orbit--stabilizer, built as an \lc{Equiv}: forward sends $u$ to the coset of
+any $g$ with $g\cdot v = u$; backward sends $gH$ to $g\cdot v$. The \lc{invFun} is where
+well-definedness reappears (different representatives of $gH$ give the same $g\cdot v$,
+because they differ by a stabilizer element).
+\begin{lean}
+noncomputable def sabidussiEquiv : V ≃ G ⧸ MulAction.stabilizer G v where
+  toFun u := QuotientGroup.mk (MulAction.exists_smul_eq G v u).choose
+  invFun := Quotient.lift (· • v) (by ...)   -- stabilizer-invariance
+  left_inv := ...
+  right_inv := ...
+\end{lean}
+The theorem is then the statement that this bijection is a graph isomorphism. The data is
+the \lc{Equiv}; the content is \lc{map\_rel\_iff'}, which checks adjacency matches on both
+sides.
+\begin{lean}
+noncomputable def sabidussiIso :
+    Γ ≃g SimpleGraph.cosetGraph (MulAction.stabilizer G v)
+      (connectionSet G Γ v) (connectionSet.isConnectionSet v) where
+  toEquiv := sabidussiEquiv v
+  map_rel_iff' := by ...   -- Γ.Adj u w  ⟺  (coset graph).Adj (image u) (image w)
+\end{lean}
+That \lc{sabidussiIso} is Sabidussi's theorem: \emph{every vertex-transitive graph is a
+coset graph}, now an object you can compute with, not a sentence.
+
+\subsection{Lorimer's theorem (\texttt{Symmetric.lean})}
+
+For the forward direction we need the double coset $HaH$ to be a connection set when $a$ is
+an involution outside $H$. The hypotheses \lc{a² = 1} and \lc{a ∉ H} are exactly where
+symmetry comes from.
+\begin{lean}
+theorem doubleCoset_isConnectionSet (H : Subgroup G) (a : G)
+    (ha_sq : a ^ 2 = 1) (ha_not : a ∉ H) :
+    IsConnectionSet H (doubleCoset a (H : Set G) H) where ...
+\end{lean}
+The graph $\mathrm{Sab}(G,H,HaH)$ is then shown locally transitive at the identity coset,
+transported to every coset by conjugation, and local-plus-vertex transitivity (the showpiece
+proof from \S4.1) delivers arc-transitivity:
+\begin{lean}
+theorem lorimer_forward :
+    IsArcTransitive G (G ⧸ H) (sabidussiSymmetricGraph H a ha_sq ha_not) :=
+  isArcTransitive_of_vertexTransitive_locallyTransitive _
+    (locallyTransitive_everywhere H a ha_sq ha_not)
+\end{lean}
+The reverse direction extracts the involution from the geometry. Given an arc $(v,w)$,
+arc-transitivity hands over a $g$ swapping its ends; that $g$ is the $a$, and the connection
+set is forced to be its double coset. The statement records everything the element must
+satisfy:
+\begin{lean}
+theorem lorimer_reverse {V : Type*} [MulAction G V]
+    (Γ : SimpleGraph V) [IsArcTransitive G V Γ]
+    (v w : V) (hvw : Γ.Adj v w) :
+    ∃ a : G, a • v = w ∧ a • w = v ∧ a ∉ MulAction.stabilizer G v ∧
+      a ^ 2 ∈ MulAction.stabilizer G v ∧
+      connectionSet G Γ v =
+        DoubleCoset.doubleCoset a (MulAction.stabilizer G v : Set G)
+          (MulAction.stabilizer G v) := by ...
+\end{lean}
+Together with \lc{sabidussiIso}, this says every arc-transitive graph is
+$\mathrm{Sab}(G,\,G_v,\,HaH)$ for an arc-swapping $a$ --- Lorimer, both directions, as Lean
+terms.
+
+% ===========================================================================
+\section{The certificate (\texttt{Certify.lean})}
+
+None of the above is trusted until the kernel says so. One tiny file asks the hard question
+of each headline result:
+\begin{lean}
+#print axioms sabidussiIso
+#print axioms lorimer_forward
+#print axioms connectionSet_eq_doubleCoset
+#print axioms quotient_cosetGraph_iso
+\end{lean}
+A clean run prints, for each name,
+\begin{lean}
+'sabidussiIso' depends on axioms: [propext, Classical.choice, Quot.sound]
+\end{lean}
+and nothing else. The CI workflow runs exactly this file and \textbf{fails the build} if the
+output ever mentions \lc{sorryAx} (a gap slipped in) or if a name fails to resolve (a
+theorem silently vanished). The green badge on the repository is therefore a live claim:
+\emph{at this commit, four non-trivial theorems about symmetric graphs hold, with no gaps,
+on the standard axioms of mathematics.}
+
+% ===========================================================================
+\section{What this buys}
+
+A thesis result is usually something you take on the author's authority, mediated by a
+referee who read it once. Here the chain is different. The definitions are pinned down with
+no room for ambiguity. Every step is checked by a kernel that cannot be charmed or hurried.
+The dependency on axioms is enumerated and minimal. And the check reruns, automatically, on
+every change.
+
+That is the habit the \texttt{lean-sabidussi} repository is really about. Find the
+structure, then make it formal --- and let the machine, not the reader's goodwill, carry the
+trust.
+
+\bigskip
+\noindent\textbf{Further reading.}\quad
+Source: \href{https://github.com/RaggedR/lean-sabidussi}{\texttt{github.com/RaggedR/lean-sabidussi}}.
+Mathematical background: R.~Langer, \emph{Symmetric Graphs and their Quotients},
+\href{https://arxiv.org/abs/1306.4798}{arXiv:1306.4798}.
+Original sources: Sabidussi, \emph{Vertex-transitive graphs}, Monatsh.\ Math.\ 68 (1964);
+Lorimer, \emph{Vertex-transitive graphs of prime valency}, J.\ Graph Theory 8 (1984).
+
+\end{document}

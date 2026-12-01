@@ -1,0 +1,360 @@
+\documentclass[11pt]{article}
+
+% ---------------------------------------------------------------------------
+%  key.tex
+%  "The Key: elements, predicates, and quantifiers rebuilt from three cats"
+%  The gentle, from-zero version of section 3 of empty-or-whole.pdf.
+%  Companion note to the lean-sabidussi repository.
+%  Compile with: tectonic key.tex
+%  Requires the JuliaMono font (https://juliamono.netlify.app) for code glyphs.
+% ---------------------------------------------------------------------------
+
+\usepackage[a4paper,margin=0.95in]{geometry}
+\usepackage{fontspec}
+\usepackage{amssymb,amsmath}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage[colorlinks=true,linkcolor=black,urlcolor=teal,citecolor=black]{hyperref}
+
+\setmonofont{JuliaMono}[Scale=0.80]
+\emergencystretch=1em
+
+\newcommand{\lc}[1]{\texttt{\small #1}}
+\newcommand{\Sub}{\operatorname{Sub}}
+\newcommand{\Asleep}{\mathsf{Asleep}}
+
+\definecolor{framegray}{RGB}{120,120,120}
+\definecolor{bgbox}{RGB}{248,248,245}
+
+\title{\bfseries The Key\\[0.3em]
+  \large Elements, predicates, and quantifiers --- rebuilt from three cats}
+\author{Robin Langer}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+There is exactly one genuinely abstract step in this whole subject: the claim that
+predicate logic can be done \emph{without ever reaching inside a set} --- elements
+become arrows, a predicate becomes a single arrow to a truth-object, and a quantifier
+becomes an \emph{adjoint}. This note rebuilds that step from nothing, assuming no
+logic, no set theory, no category theory, using three cats and counting on your
+fingers. It is the slow version of \S3 of \texttt{empty-or-whole.pdf}. Get this and
+the rest of the directory is downhill.
+\end{abstract}
+
+% ===========================================================================
+\section{The world}
+
+Fix a tiny world and keep it underfoot the whole way: \textbf{three cats},
+\[
+  U = \{\, \lc a,\ \lc b,\ \lc c \,\},
+\]
+and one predicate, $\Asleep$, which is true of \lc a and \lc c and false of \lc b.
+As a set of the cats it is true of,
+\[
+  \Asleep = \{\, \lc a,\ \lc c \,\}.
+\]
+That is the entire example. Everything below is a different way of looking at it.
+
+% ===========================================================================
+\section{An element is an arrow}
+
+First, \textbf{arrow} just means \emph{function}: $f : X \to U$ is a rule sending
+each thing in $X$ to a thing in $U$. Nothing fancier.
+
+Now a strange-looking set. Let \textbf{$\lc 1$ be a set with exactly one element} ---
+a single dot, $\lc 1 = \{\bullet\}$. One dot, nothing else.
+
+Ask: what is a function $\lc 1 \to U$? It has only one input, the dot $\bullet$, so
+all it can do is \emph{decide where $\bullet$ goes} --- it points at one cat. There
+are exactly three such functions:
+\[
+  (\bullet \mapsto \lc a), \qquad (\bullet \mapsto \lc b), \qquad (\bullet \mapsto \lc c).
+\]
+So ``the elements of $U$'' and ``the arrows $\lc 1 \to U$'' are the \emph{same list},
+one per cat. An element is an arrow out of the one-dot set.
+
+Why rephrase ``pick a cat'' as ``draw an arrow''? Because we now reach the cat
+\emph{from the outside}, by a map \emph{into} $U$, instead of reaching \emph{inside}
+$U$ and grabbing it. Same cat, opposite direction. (If you map from a bigger set,
+$X \to U$, you point at a whole family of cats at once --- a ``generalised
+element'' --- but we only need the one-dot version here.)
+
+% ===========================================================================
+\section{A predicate is a stamping function}
+
+A predicate is a subset --- the things it is true of, here $\Asleep = \{\lc a,\lc c\}$.
+Here is the same information said a second way: instead of listing who is in,
+\textbf{stamp every cat with a verdict}, true or false. Collect the two verdicts into
+a set,
+\[
+  \Omega = \{\, \bot,\ \top \,\}, \qquad \bot = \text{false},\quad \top = \text{true},
+\]
+and write the predicate as a stamping function $\chi : U \to \Omega$:
+\[
+\renewcommand{\arraystretch}{1.2}
+\begin{array}{c|c}
+  \text{cat} & \chi \\\hline
+  \lc a & \top \\
+  \lc b & \bot \\
+  \lc c & \top
+\end{array}
+\qquad\Longleftrightarrow\qquad
+\Asleep = \{\lc a,\lc c\} = \text{``the cats stamped } \top\text{.''}
+\]
+The stamping function $\chi$ and the subset $\{\lc a,\lc c\}$ carry exactly the same
+information. So a predicate is a single arrow $U \to \Omega$. We call $\Omega$ the
+\textbf{object of truth-values}, and the \textbf{subobject classifier} --- a long name
+for a plain fact: every subset of $U$ matches exactly one arrow $U \to \Omega$, so
+this one object $\Omega$ names them all. Note what the definition says: ``an arrow
+$U \to \Omega$.'' It names no individual cat. One arrow is the predicate. (We
+\emph{compute} it cat-by-cat, but that is the arithmetic, not the definition.)
+
+% ===========================================================================
+\section{Two piles of predicates}
+
+Gather all predicates on $U$ into one pile, $\Sub(U)$ --- read it as ``all subsets of
+$U$.'' With three cats there are $2^3 = 8$ of them, from $\varnothing$ up to the whole
+$\{\lc a,\lc b,\lc c\}$. Eight predicates.
+
+Do the same for the one-dot set $\lc 1$. A subset of $\{\bullet\}$ is either empty or
+full, so there are only \emph{two}:
+\[
+  \Sub(\lc 1) = \{\, \varnothing,\ \{\bullet\} \,\} = \{\, \bot,\ \top \,\}.
+\]
+A ``predicate on $\lc 1$'' is just a \textbf{bare verdict} --- true or false, with no
+cat to depend on. (Sensible: $\lc 1$ has no interesting elements, so a predicate there
+cannot vary.)
+
+% ===========================================================================
+\section{Crush, then spread}
+
+There is exactly one function $\pi : U \to \lc 1$: it must send every cat to the dot,
+\[
+  \pi(\lc a) = \pi(\lc b) = \pi(\lc c) = \bullet.
+\]
+$\pi$ \textbf{forgets which cat you are} --- it crushes the whole world to one point.
+
+Now define an operation $\pi^{*} : \Sub(\lc 1) \to \Sub(U)$ that turns a bare verdict
+(a subset of $\lc 1$) into a predicate on the cats (a subset of $U$). It is nothing
+exotic: it is the \textbf{preimage} along $\pi$, the operation every function already
+carries. For a subset $S \subseteq \lc 1$,
+\[
+  \pi^{*}(S) \;:=\; \pi^{-1}(S) \;=\; \{\, u \in U : \pi(u) \in S \,\}
+\]
+--- the cats whose image lands in $S$. Nothing is run backwards and $\pi$ is never
+inverted; we only ask of each cat ``did your image land in $S$?'', which is always
+answerable. Compute it on the two subsets of $\lc 1$ (recall $\bot = \varnothing$ and
+$\top = \{\bullet\}$):
+\[
+\begin{aligned}
+  \pi^{*}(\top) &= \pi^{-1}(\{\bullet\}) = \{\, u : \pi(u) = \bullet \,\}
+    = \{\lc a,\lc b,\lc c\} = U, \\[0.3em]
+  \pi^{*}(\bot) &= \pi^{-1}(\varnothing) = \{\, u : \pi(u) \in \varnothing \,\}
+    = \varnothing .
+\end{aligned}
+\]
+Every cat maps to $\bullet$, so $\pi^{*}(\top)$ catches all of them; nothing maps into
+the empty set, so $\pi^{*}(\bot)$ catches none. The two values are \emph{derived}, not
+decreed.
+
+\paragraph{The same thing, as stamping functions.} Write a predicate as its stamping
+function to $\Omega$. Then the preimage is exactly \textbf{precomposition with $\pi$}:
+\[
+  \pi^{*}(\chi) \;=\; \chi \circ \pi : U \to \Omega,
+  \qquad (\chi \circ \pi)(u) = \chi(\pi(u)) = \chi(\bullet).
+\]
+Every cat is stamped $\chi(\bullet)$ --- the single verdict $\chi$ gave the dot --- so
+$\pi^{*}$ \textbf{spreads that verdict uniformly over all the cats}, a \emph{constant}
+predicate. (The direction-flip --- $\pi$ runs $U \to \lc 1$ while $\pi^{*}$ runs
+$\Sub(\lc 1) \to \Sub(U)$ --- is only precomposition reversing arrows,
+$\chi \mapsto \chi \circ \pi$. That is all ``backwards'' ever meant.)
+
+Keep these two outputs in hand; they are the whole game:
+\[
+  \boxed{\ \pi^{*}(\top) = U \qquad\text{and}\qquad \pi^{*}(\bot) = \varnothing.\ }
+\]
+
+% ===========================================================================
+\section{Squash back, two ways --- these are the quantifiers}
+
+$\pi^{*}$ went \emph{up}, from $2$ bare verdicts to $8$ predicates-on-cats. A
+quantifier goes the other way: it takes a predicate-on-cats (one of the $8$) and
+\textbf{squashes it back to one verdict} (one of the $2$). There are two natural ways
+to squash, and they are $\forall$ and $\exists$. The only tool allowed is
+$\subseteq$, ``sits inside.''
+
+\paragraph{$\forall$ --- the cautious squash: $\top$ only if the predicate fills the
+\emph{whole} world.} Rule: $\forall(P)$ is the \emph{biggest} verdict $q$ whose
+spread-out version $\pi^{*}(q)$ still fits inside $P$.
+\begin{itemize}[leftmargin=1.4em]
+\item If $P = U$: $\pi^{*}(\top) = U \subseteq U$, so $q = \top$ works
+  $\Rightarrow \forall(P) = \top$.
+\item If $P$ misses even one cat: $\pi^{*}(\top) = U$ does \emph{not} fit inside $P$,
+  so only $q = \bot$ works $\Rightarrow \forall(P) = \bot$.
+\end{itemize}
+\emph{Result:} $\forall(P) = \top$ exactly when $P = U$. ``For all cats.''
+
+\paragraph{$\exists$ --- the generous squash: $\top$ if the predicate catches
+\emph{even one} cat.} Rule: $\exists(P)$ is the \emph{smallest} verdict $q$ whose
+spread-out $\pi^{*}(q)$ still \emph{contains} $P$.
+\begin{itemize}[leftmargin=1.4em]
+\item If $P = \varnothing$: $\varnothing \subseteq \pi^{*}(\bot) = \varnothing$, so
+  $q = \bot$ works $\Rightarrow \exists(P) = \bot$.
+\item If $P$ has any cat in it: $P$ does \emph{not} fit inside
+  $\pi^{*}(\bot) = \varnothing$, so $q = \top$ is forced
+  $\Rightarrow \exists(P) = \top$.
+\end{itemize}
+\emph{Result:} $\exists(P) = \top$ exactly when $P \neq \varnothing$. ``There exists a
+cat.''
+
+\paragraph{That is what ``adjoint'' means here.} The two recipes --- ``biggest $q$
+with $\pi^{*}(q)$ on one side of $P$,'' ``smallest $q$ with $\pi^{*}(q)$ on the
+other'' --- are precisely the \textbf{right} and \textbf{left adjoint} of $\pi^{*}$,
+written out. As back-and-forth rules (with $\le$ meaning $\subseteq$):
+\[
+\begin{aligned}
+  q \le \forall(P) \quad&\text{means the same as}\quad \pi^{*}(q) \le P
+  &&\text{($\forall$ = right adjoint),}\\[0.3em]
+  \exists(P) \le q \quad&\text{means the same as}\quad P \le \pi^{*}(q)
+  &&\text{($\exists$ = left adjoint).}
+\end{aligned}
+\]
+Feed $q = \top$ to the first and $q = \bot$ to the second and out drop $P = U$ and
+$P = \varnothing$ --- ``whole'' and ``empty.''
+
+\paragraph{The payoff.} Look back at how $\forall$ and $\exists$ were \emph{defined}.
+We used only $\pi^{*}(\top) = U$, $\pi^{*}(\bot) = \varnothing$, and the ordering
+$\subseteq$. We \emph{never once asked ``is cat \lc a asleep?''} No individual cat was
+inspected to \emph{define} the quantifiers --- only predicates sitting inside other
+predicates. Checking cat-by-cat is how the answer gets \emph{computed} in sets; it is
+not what the quantifier \emph{is}. That is the whole meaning of ``the structure
+touches no element.''
+
+% ===========================================================================
+\section{Why those really are adjoints: the check}
+
+We \emph{called} $\forall$ and $\exists$ the right and left adjoint of $\pi^{*}$. The
+word has a precise meaning, and with the definitions above we can simply \emph{verify}
+it --- no hand-waving left in the pipe.
+
+\paragraph{What ``$\operatorname{Hom}$'' means here.} The only arrow between two
+predicates is $\subseteq$. So between $P$ and $Q$ there is \emph{exactly one} arrow when
+$P \subseteq Q$ and \emph{none} otherwise: $\operatorname{Hom}(P,Q)$ is a one-element set
+if $P \subseteq Q$, and empty if not. A bijection of two such $\operatorname{Hom}$-sets
+therefore says nothing more than: \emph{the left inclusion holds if and only if the
+right one does.}
+
+\paragraph{$\exists$ is the left adjoint.} The adjunction $\exists \dashv \pi^{*}$ is the
+bijection, natural in $P \in \Sub(U)$ and $S \in \Sub(\lc 1)$,
+\[
+  \operatorname{Hom}\big(\exists(P),\, S\big) \;\cong\; \operatorname{Hom}\big(P,\, \pi^{*}(S)\big),
+  \qquad\text{i.e.}\qquad
+  \exists(P) \le S \iff P \subseteq \pi^{*}(S).
+\]
+(the left $\operatorname{Hom}$ lives in $\Sub(\lc 1)$, the right in $\Sub(U)$).
+\emph{Proof}, straight from ``$\exists(P)$ is the least $S'$ with $P \subseteq
+\pi^{*}(S')$'':
+\begin{itemize}[leftmargin=1.4em]
+\item ($\Leftarrow$) If $P \subseteq \pi^{*}(S)$, then $S$ is one of those $S'$, and
+  $\exists(P)$ is the least of them, so $\exists(P) \le S$.
+\item ($\Rightarrow$) If $\exists(P) \le S$: first $P \subseteq \pi^{*}(\exists P)$,
+  because
+  $\pi^{*}(\exists P) = \pi^{*}\big(\bigcap\{S' : P \subseteq \pi^{*}S'\}\big)
+   = \bigcap\{\pi^{*}S' : P \subseteq \pi^{*}S'\} \supseteq P$
+  --- preimage preserves intersections; then monotonicity gives
+  $P \subseteq \pi^{*}(\exists P) \subseteq \pi^{*}(S)$.
+\end{itemize}
+
+\paragraph{$\forall$ is the right adjoint.} The adjunction $\pi^{*} \dashv \forall$ is
+\[
+  \operatorname{Hom}\big(\pi^{*}(S),\, P\big) \;\cong\; \operatorname{Hom}\big(S,\, \forall(P)\big),
+  \qquad\text{i.e.}\qquad
+  \pi^{*}(S) \subseteq P \iff S \le \forall(P).
+\]
+\emph{Proof}, from ``$\forall(P)$ is the greatest $S'$ with $\pi^{*}(S') \subseteq P$'':
+\begin{itemize}[leftmargin=1.4em]
+\item ($\Rightarrow$) If $\pi^{*}(S) \subseteq P$, then $S$ is one of those $S'$, and
+  $\forall(P)$ is the greatest of them, so $S \le \forall(P)$.
+\item ($\Leftarrow$) If $S \le \forall(P)$: first $\pi^{*}(\forall P) \subseteq P$,
+  because
+  $\pi^{*}(\forall P) = \pi^{*}\big(\bigcup\{S' : \pi^{*}S' \subseteq P\}\big)
+   = \bigcup\{\pi^{*}S' : \pi^{*}S' \subseteq P\} \subseteq P$
+  --- preimage preserves unions; then monotonicity gives
+  $\pi^{*}(S) \subseteq \pi^{*}(\forall P) \subseteq P$.
+\end{itemize}
+
+\paragraph{What the check rested on.} The two containments it used,
+\[
+  P \subseteq \pi^{*}(\exists P) \qquad\text{and}\qquad \pi^{*}(\forall P) \subseteq P,
+\]
+are the \textbf{unit} and \textbf{counit} of the two adjunctions, and each needed exactly
+one fact: preimage preserves intersections (for $\exists$) and unions (for $\forall$).
+That is the entire engine. Naturality is free --- where the only arrows are $\subseteq$,
+any two parallel arrows are equal, so every naturality square commutes. And no cat was
+opened anywhere in the check.
+
+% ===========================================================================
+\section{Where the variable went}
+
+Read the two piles as two \textbf{levels of working}:
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{l l}
+$\Sub(\lc 1)$ & bare true/false --- \textbf{no variable} in play \\
+$\Sub(U)$ & predicates that may mention a cat $x$ --- statements \textbf{with} a free variable $x : U$ \\
+\end{tabular}
+\end{center}
+Then the three operations are just moving between the levels:
+\begin{itemize}[leftmargin=1.4em]
+\item \textbf{$\pi^{*}$ (spread)} $=$ ``introduce a variable $x$ you do not use yet'':
+  a bare statement becomes a constant statement about $x$.
+\item \textbf{Evaluate at a specific cat \lc a} $=$ compose with the point
+  $\lc a : \lc 1 \to U$: drop from a statement-about-$x$ back to a bare verdict,
+  ``what does $P$ say about \lc a?''
+\item \textbf{Bind the variable} ($\forall x$ or $\exists x$) $=$ take an adjoint back
+  from $\Sub(U)$ to $\Sub(\lc 1)$: collapse all the $x$-dependence into one verdict.
+\end{itemize}
+So the variable $x$ is \emph{not} a thing looping over cats. It is the \emph{level you
+are working at} --- $\Sub(U)$, the predicates allowed to mention $x$. Quantifying is
+collapsing that level back to a bare verdict, and the two ways to collapse are
+$\forall$ and $\exists$. That is all ``the variable is the context $U$ you quantify
+along'' ever meant.
+
+% ===========================================================================
+\section*{What you now have}
+\addcontentsline{toc}{section}{What you now have}
+
+\begin{center}
+\fcolorbox{framegray}{bgbox}{\parbox{0.9\linewidth}{\centering
+\vspace{3pt}
+$\pi^{*}$ \emph{spreads} a yes/no over all the cats.\\[0.4em]
+$\forall$ and $\exists$ are the two best ways to \emph{squash} a set of cats back to a
+yes/no:\\[0.2em]
+cautious (``only if whole'') and generous (``if any'').
+\vspace{3pt}
+}}
+\end{center}
+
+Three consequences worth keeping:
+\begin{itemize}[leftmargin=1.4em]
+\item \textbf{No elements were harmed.} Elements are arrows $\lc 1 \to U$; a predicate
+  is an arrow $U \to \Omega$; a quantifier is defined by $\subseteq$ and $\pi^{*}$
+  alone. The cats appear only when you \emph{compute} in sets.
+\item \textbf{Same shape as \texttt{adjoints.pdf}.} There, $\Delta$ \emph{duplicated}
+  an object and $\times/+$ were the two ways back. Here $\pi^{*}$ \emph{spreads} a
+  verdict and $\forall/\exists$ are the two ways back. Swap ``duplicate'' for ``spread
+  uniformly'' and it is the identical right-adjoint / left-adjoint machine ---
+  $\forall$ with $\times$ on the right, $\exists$ with $+$ on the left.
+\item \textbf{Why Lean never inspects elements.} Lean proves $\forall n : \mathbb N,\,
+  P(n)$ without checking any particular $n$, because the quantifier was \emph{never}
+  defined by checking elements --- it is an adjoint. So the proof is one construction
+  (a function, built by induction), not infinitely many checks that never finish. That
+  is the door into \texttt{curry-howard-dependent-types.pdf} and
+  \texttt{intro-to-lean.pdf}.
+\end{itemize}
+
+\end{document}
