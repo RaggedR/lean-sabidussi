@@ -1,0 +1,356 @@
+\documentclass[11pt]{article}
+
+% ---------------------------------------------------------------------------
+%  curry-howard-dependent-types.tex
+%  "Proofs as Programs: the Curry--Howard correspondence and dependent types"
+%  Companion note to the lean-sabidussi repository.
+%  Compile with: tectonic curry-howard-dependent-types.tex
+%  Requires the JuliaMono font (https://juliamono.netlify.app) for code glyphs.
+% ---------------------------------------------------------------------------
+
+\usepackage[a4paper,margin=0.95in]{geometry}
+\usepackage{fontspec}
+\usepackage{fvextra}          % fancyvrb + line-breaking; renders unicode code in order
+\usepackage{amssymb,amsmath}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage[colorlinks=true,linkcolor=black,urlcolor=teal,citecolor=black]{hyperref}
+
+% JuliaMono carries the full set of Lean glyphs (⧸ ≃ • ⁻¹ Γ ∀ …).
+\setmonofont{JuliaMono}[Scale=0.80]
+
+\definecolor{framegray}{RGB}{120,120,120}
+\definecolor{bgcode}{RGB}{248,248,245}
+
+% Display Lean code.  Verbatim keeps characters in source order.
+\DefineVerbatimEnvironment{lean}{Verbatim}{%
+  fontsize=\small, breaklines=true,
+  frame=single, framerule=0.4pt, rulecolor=\color{framegray},
+  framesep=7pt, xleftmargin=2pt, xrightmargin=2pt}
+
+% Inline Lean.  \texttt is JuliaMono; escape _ as \_ inside.
+\newcommand{\lc}[1]{\texttt{\small #1}}
+
+% A typing / inference rule, kept to amsmath so tectonic needs no extra packages.
+\newcommand{\infrule}[2]{\ensuremath{\dfrac{\,#1\,}{\,#2\,}}}
+
+\title{\bfseries Proofs as Programs\\[0.3em]
+  \large The Curry--Howard correspondence and dependent types}
+\author{Robin Langer}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+One idea underpins every proof assistant built on type theory, Lean included:
+\emph{a proof is a program, and checking the proof is type-checking the program}.
+This note develops that idea from scratch. We start with the correspondence between
+propositional logic and the typed $\lambda$-calculus, watch it turn computation into
+proof-simplification, and then ask what has to change to accommodate the quantifiers
+$\forall$ and $\exists$. The answer is \emph{dependent types}, and they are the
+reason the Calculus of Inductive Constructions can express ordinary mathematics.
+No type theory is assumed. Familiarity with ordinary mathematical proof is.
+It is a companion to \texttt{intro-to-lean.pdf} in this directory: that note shows
+you how to \emph{read} the Sabidussi formalization; this one explains \emph{why}
+reading a proof and type-checking a term are the same act.
+\end{abstract}
+
+% ===========================================================================
+\section{The one idea}
+
+Here is a claim that sounds like a pun and is in fact a theorem:
+
+\begin{quote}
+\emph{Propositions are types. Proofs are terms of those types.}
+\end{quote}
+
+To make sense of it, fix the two words. A \textbf{type} is a specification of data,
+close enough to a set for now: $\mathbb N$ is the type of natural numbers, and we
+write $\lc{3} : \mathbb N$ to say ``$\lc 3$ is a term of type $\mathbb N$.'' A
+\textbf{term} is an inhabitant of a type --- an element of the set, a value, a
+program that produces such a value.
+
+The correspondence, discovered by Curry for the implicational fragment and extended
+to full intuitionistic logic by Howard~\cite{howard}, says: read a proposition $P$ as
+a type, namely \emph{the type of its proofs}. Then
+\[
+  P \text{ is true} \quad\Longleftrightarrow\quad \text{the type } P \text{ is inhabited,}
+\]
+and a specific proof of $P$ \emph{is} a specific term $p : P$. ``True'' means ``has at
+least one element.'' The proof is that element. Nothing more mysterious is going on.
+
+What makes this powerful rather than cute is that the logical connectives turn out to
+be ordinary type constructors you already know from programming.
+
+% ===========================================================================
+\section{The propositional dictionary}
+
+Translate each connective into a way of building a type.
+
+\begin{center}
+\renewcommand{\arraystretch}{1.35}
+\begin{tabular}{l l l}
+\textbf{Logic} & \textbf{Type} & \textbf{A proof / term is\dots}\\
+\hline
+$P \to Q$ & function type $P \to Q$ & a function sending a proof of $P$ to a proof of $Q$\\
+$P \wedge Q$ & product $P \times Q$ & a pair $\langle p, q\rangle$ of a proof of each\\
+$P \vee Q$ & sum $P + Q$ & a tag saying \emph{which} side, plus its proof\\
+$\top$ (true) & unit type & the single trivial element\\
+$\bot$ (false) & empty type & \emph{nothing} --- it has no terms\\
+$\neg P$ & $P \to \bot$ & a function turning a proof of $P$ into a contradiction\\
+\end{tabular}
+\end{center}
+
+Three of these repay a second look.
+
+\paragraph{Implication is function.} A proof of $P \to Q$ is literally a procedure:
+give it any proof of $P$, it hands back a proof of $Q$. The logical rule of
+\emph{modus ponens} --- from $P$ and $P \to Q$ infer $Q$ --- is nothing but
+\emph{function application}. If $f : P \to Q$ and $p : P$ then $f\,p : Q$. Writing the
+two inference rules as typing judgments (read $\Gamma \vdash t : T$ as ``in context
+$\Gamma$, the term $t$ has type $T$''):
+\[
+  \text{introduce } {\to}:\;\;
+  \infrule{\Gamma,\, x : P \;\vdash\; t : Q}{\Gamma \;\vdash\; (\lambda x.\,t) : P \to Q}
+  \qquad\qquad
+  \text{eliminate } {\to}:\;\;
+  \infrule{\Gamma \vdash f : P \to Q \quad \Gamma \vdash p : P}{\Gamma \vdash f\,p : Q}.
+\]
+These are exactly the introduction and elimination rules for implication in natural
+deduction --- and exactly the formation and application rules for the typed
+$\lambda$-calculus. Same rules, two readings.
+
+\paragraph{Negation is refutation.} There is no primitive ``not.'' To prove $\neg P$
+you exhibit a function $P \to \bot$: assume a proof of $P$ and derive an element of the
+empty type, which cannot exist. This is \emph{proof by contradiction} made
+constructive --- and it quietly flags what the correspondence does \emph{not} give you
+for free, a point we return to in \S\ref{sec:classical}.
+
+\paragraph{False is empty.} The proposition $\bot$ is the type with no terms. ``From a
+contradiction, anything'' (\emph{ex falso}) becomes the unique function out of the
+empty type: with no inputs to handle, it trivially targets any type at all.
+
+% ===========================================================================
+\section{The correspondence is dynamic: computation is proof simplification}
+
+So far the dictionary is static. Its real depth is that it respects
+\emph{computation}.
+
+A natural-deduction proof can contain a \emph{detour}: prove $P \to Q$ by assuming
+$P$, then immediately apply it to a proof of $P$ you already had. The proof-theoretic
+operation of removing that detour is \emph{normalisation} (Gentzen's cut-elimination,
+in sequent form). On the term side the very same move is
+\[
+  (\lambda x.\,t)\,p \;\;\rightsquigarrow\;\; t[x := p],
+\]
+ordinary $\beta$-reduction: call the function, substitute the argument. So:
+
+\begin{center}
+\emph{Simplifying a proof} \;=\; \emph{running a program.}
+\end{center}
+
+This is the half of Curry--Howard that is easy to state and easy to underestimate. It
+means a proof is not an inert certificate; it is executable. It is also the reason
+type-checking a proof involves \emph{evaluating} terms --- which will matter the moment
+types start to mention values.
+
+% ===========================================================================
+\section{What the propositional story cannot say}
+
+Everything above handles ``and, or, implies, not.'' It cannot yet express
+\[
+  \forall n \in \mathbb N,\; n + 0 = n,
+\]
+because two ingredients are missing. We have no $\forall$, and we have no way to even
+\emph{write} the proposition $n + 0 = n$, whose very statement mentions a \emph{value}
+$n$. Both gaps close with a single generalisation.
+
+% ===========================================================================
+\section{Dependent types}
+
+A plain function type $P \to Q$ has a fixed codomain: whatever you feed in, the result
+type is the same $Q$. A \textbf{dependent function type} lets the result type
+\emph{depend on the input value}. Write it
+\[
+  \textstyle\prod_{x : A} B(x), \qquad\text{in Lean: } \lc{(x : A) → B x},
+\]
+read ``for every $x : A$, an element of $B(x)$.'' Here $B : A \to \mathrm{Type}$ is a
+\emph{family} of types indexed by values of $A$. Apply such a function to $a : A$ and
+you get a term of type $B(a)$ --- a type that depends on which $a$ you chose.
+
+Two specialisations recover what we already had, and two give us the quantifiers.
+
+\begin{itemize}[leftmargin=1.4em]
+\item If $B(x)$ is the constant family $Q$, then $\prod_{x:A} B(x)$ is just $A \to Q$.
+  \emph{Ordinary functions are the non-dependent case.}
+\item If $A$ is a proposition and $B(x)$ is a proposition for each $x$, then
+  $\prod_{x:A} B(x)$ \emph{is} the proposition $\forall x\,.\,B(x)$. A proof of
+  ``for all $x$, $B(x)$'' is a function taking any $x$ to a proof of $B(x)$.
+\end{itemize}
+
+The existential is the dependent version of the pair. A \textbf{dependent pair type}
+(or $\Sigma$-type)
+\[
+  \textstyle\sum_{x : A} B(x), \qquad\text{in Lean: } \lc{(x : A) ×′ B x},
+\]
+has terms $\langle a,\, b\rangle$ where $a : A$ \emph{and} $b : B(a)$ --- the type of
+the second component depends on the value of the first. When the components are
+propositions this is $\exists x\,.\,B(x)$: a witness $a$, packaged with a proof that
+$a$ works. (Non-dependent $B$ collapses it to the plain product $A \times B$, i.e.
+$P \wedge Q$.) The symmetry is total:
+
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{l c l}
+non-dependent & $\longrightarrow$ & dependent\\
+\hline
+$P \to Q$ \;(implication) & & $\prod_{x:A} B(x)$ \;($\forall$)\\
+$P \times Q$ \;(conjunction) & & $\sum_{x:A} B(x)$ \;($\exists$)\\
+\end{tabular}
+\end{center}
+
+\paragraph{A type that mentions a value.} The canonical example is vectors --- lists
+carrying their length \emph{in the type}:
+\begin{lean}
+inductive Vect (α : Type) : Nat → Type where
+  | nil  : Vect α 0
+  | cons : α → Vect α n → Vect α (n + 1)
+\end{lean}
+\lc{Vect α n} is a \emph{different type for every} \lc{n}. Now \lc{replicate} can
+promise, in its type, to return exactly \lc n copies:
+\begin{lean}
+def replicate (a : α) : (n : Nat) → Vect α n
+  | 0     => .nil
+  | n + 1 => .cons a (replicate a n)
+\end{lean}
+Its type \lc{(n : Nat) → Vect α n} is a dependent function: the output type
+\lc{Vect α n} depends on the input value \lc n. A \lc{head} that refuses to run on the
+empty vector needs no runtime check --- give it type \lc{Vect α (n+1) → α} and the
+empty case is rejected at compile time, because \lc{Vect α 0} simply is not
+\lc{Vect α (n+1)}.
+
+\paragraph{Predicates are type families; equality is inductive.} A predicate
+$P$ on $A$ is a map \lc{A → Prop} --- precisely a family of (proof-)types indexed by
+$A$. Even equality is not built in: it is an inductive family with a single
+constructor,
+\begin{lean}
+inductive Eq {α : Type} : α → α → Prop where
+  | refl (a : α) : Eq a a
+\end{lean}
+The only way to \emph{build} a proof of \lc{Eq a b} is \lc{refl}, which demands the two
+sides be the same. So a proof of an equation is, at bottom, the witness that both sides
+compute to a common normal form --- Curry--Howard's ``computation'' clause doing visible
+work.
+
+% ===========================================================================
+\section{Induction is a dependent function}
+
+This reframing pays off immediately. Consider proving $\forall n,\; 0 + n = n$ in Lean.
+First, a telling asymmetry. The \emph{mirror} statement \lc{n + 0 = n} is true
+\emph{by computation alone}:
+\begin{lean}
+theorem add_zero (n : Nat) : n + 0 = n := rfl
+\end{lean}
+because \lc{Nat.add} recurses on its \emph{second} argument, so \lc{n + 0} reduces to
+\lc n on the nose and \lc{rfl} (reflexivity) closes it. But \lc{0 + n} does \emph{not}
+reduce --- the recursion is stuck on a variable --- so the symmetric-looking claim
+genuinely needs induction:
+\begin{lean}
+theorem zero_add (n : Nat) : 0 + n = n := by
+  induction n with
+  | zero       => rfl
+  | succ k ih  => rw [Nat.add_succ, ih]
+\end{lean}
+What \emph{is} that \lc{induction} tactic? It is function application. The natural
+numbers' recursor has the dependent type
+\begin{lean}
+Nat.rec : {motive : Nat → Sort u} →
+  motive 0 →                                -- base case
+  ((k : Nat) → motive k → motive (k+1)) →   -- step
+  (n : Nat) → motive n                      -- conclusion
+\end{lean}
+The \lc{motive} is the type family you are proving --- here
+\lc{motive := fun n => 0 + n = n}. Feed \lc{Nat.rec} a proof of the base case
+\lc{motive 0} and a proof of the step \lc{motive k → motive (k+1)}, and it returns a
+proof of \lc{motive n} for \emph{every} \lc n. Mathematical induction and
+structural recursion are one dependent function, read in the two dialects of
+Curry--Howard. Induction over the naturals and \lc{fold} over a list are the same
+construct; the only difference is whether the return type is a \lc{Prop} or ordinary
+data.
+
+% ===========================================================================
+\section{Prop, Type, and the universe tower}
+
+If types contain terms, and types are themselves things, then types need types.
+$\mathbb N : \mathrm{Type}$. But $\mathrm{Type} : \mathrm{Type}$ reopens Russell's
+paradox (the type of all types that\dots). The fix is a tower,
+\[
+  \mathrm{Type}\,0 : \mathrm{Type}\,1 : \mathrm{Type}\,2 : \cdots,
+\]
+each universe inhabiting the next. Lean adds one distinguished universe at the bottom,
+\lc{Prop}, reserved for propositions. It carries one extra rule that data universes do
+not: \textbf{proof irrelevance} --- any two proofs of the same \lc{Prop} are
+definitionally equal. Mathematically this says what we always assumed: we care
+\emph{that} a statement is proved, never \emph{which} proof we used. Computationally it
+lets the kernel erase proofs entirely when it compiles code.
+
+Assemble the pieces and you have the system under Lean:
+\begin{quote}
+dependent functions ($\prod$) \;$+$\; inductive types (data, connectives,
+induction) \;$+$\; a universe hierarchy with \lc{Prop} \;$=$\; the
+\textbf{Calculus of Inductive Constructions}.
+\end{quote}
+Every definition and every theorem is, underneath, a term in this calculus. \lc{def}
+and \lc{theorem} are the \emph{same} keyword wearing different clothes: both elaborate a
+term and ask the kernel to confirm its type. ``Machine-checked'' means exactly that the
+kernel re-ran the type-check.
+
+% ===========================================================================
+\section{Where the classical axioms re-enter}\label{sec:classical}
+
+The correspondence is with \emph{intuitionistic} logic. The type structure gives you
+implication, conjunction, disjunction, the quantifiers --- but it does \emph{not} hand
+you the law of excluded middle $P \vee \neg P$ for free. To inhabit $P + (P \to \bot)$
+in general you would need, uniformly in $P$, either a proof or a refutation, and no
+such program exists. Classical reasoning is therefore added as an \emph{axiom}, not
+derived.
+
+This is the deep reason the \lc{\#print axioms} report in \texttt{intro-to-lean.pdf}
+reads
+\begin{center}
+\lc{[propext, Classical.choice, Quot.sound]}.
+\end{center}
+Those three --- propositional
+extensionality, choice (which in Lean entails excluded middle, by a theorem of
+Diaconescu), and the soundness of quotients --- are precisely the places where ordinary
+classical mathematics steps \emph{outside} the bare Curry--Howard kernel. Everything
+else in a Lean proof is constructive content: programs, checked by the kernel. The
+axioms are the short, audited list of things taken on faith --- and the point of the
+whole apparatus is that the list is short, explicit, and the same for every theorem in
+the repository.
+
+% ===========================================================================
+\section*{Further reading}
+\addcontentsline{toc}{section}{Further reading}
+
+\begin{itemize}[leftmargin=1.4em]
+\item W.~A.~Howard, \emph{The formulae-as-types notion of construction} (1980) --- the
+  source, circulated in manuscript from 1969.
+\item P.~Martin-L\"of, \emph{Intuitionistic Type Theory} (1984) --- dependent types as a
+  foundation for constructive mathematics.
+\item B.~C.~Pierce, \emph{Types and Programming Languages} (2002) --- the gentle route in,
+  via the $\lambda$-calculus.
+\item J.~Avigad et al., \emph{Theorem Proving in Lean 4} --- the same ideas, executable.
+\item \emph{The HoTT Book} (2013) --- where ``equality is an inductive type'' is taken
+  entirely seriously.
+\end{itemize}
+
+\begin{thebibliography}{9}
+\bibitem{howard} W.~A.~Howard. The formulae-as-types notion of construction. In
+  \emph{To H.~B.~Curry: Essays on Combinatory Logic, Lambda Calculus and Formalism},
+  pp.~479--490. Academic Press, 1980.
+\end{thebibliography}
+
+\end{document}

@@ -1,0 +1,279 @@
+\documentclass[11pt]{article}
+
+% ---------------------------------------------------------------------------
+%  sleepy-cats.tex
+%  "Sleepy Cats: how AND and OR grow up into for-all and there-exists"
+%  A from-zero on-ramp. Companion note to the lean-sabidussi repository.
+%  Compile with: tectonic sleepy-cats.tex
+%  Requires the JuliaMono font (https://juliamono.netlify.app) for code glyphs.
+% ---------------------------------------------------------------------------
+
+\usepackage[a4paper,margin=0.95in]{geometry}
+\usepackage{fontspec}
+\usepackage{amssymb,amsmath}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage[colorlinks=true,linkcolor=black,urlcolor=teal,citecolor=black]{hyperref}
+
+\setmonofont{JuliaMono}[Scale=0.80]
+
+% Inline mono, matching the sibling notes.
+\newcommand{\lc}[1]{\texttt{\small #1}}
+
+% Named predicates, set in a readable upright font.
+\newcommand{\Cat}{\mathsf{Cat}}
+\newcommand{\Asleep}{\mathsf{Asleep}}
+
+\definecolor{framegray}{RGB}{120,120,120}
+\definecolor{bgbox}{RGB}{248,248,245}
+
+\title{\bfseries Sleepy Cats\\[0.3em]
+  \large How \textsc{and} and \textsc{or} grow up into $\forall$ and $\exists$}
+\author{Robin Langer}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+This note carries a single example --- three cats, asleep or awake --- from the
+logic of \emph{and}, \emph{or}, \emph{not} all the way up to the quantifiers
+\emph{for all} and \emph{there exists}. It assumes nothing: no logic, no set
+theory, no idea what a variable is. The aim is to make one claim obvious by the
+end: a quantifier is just an \textsc{and} or an \textsc{or} taken over every thing
+at once, and a variable is what lets you say ``every thing'' without listing them.
+It is the on-ramp to the other notes in this directory --- once $\forall$ and
+$\exists$ feel like \textsc{and} and \textsc{or}, \texttt{curry-howard-dependent-types.pdf}
+and \texttt{intro-to-lean.pdf} have a floor to stand on.
+\end{abstract}
+
+% ===========================================================================
+\section{A proposition is a set of things}
+
+Start with a world. Let the world be a handful of cats. A \textbf{proposition} is
+a statement that is true or false --- but there is a second way to see it that will
+carry us the whole distance: a proposition picks out \emph{the set of things it is
+true of}.
+
+Fix two statements and the sets they pick out:
+\[
+  \Cat \;=\; \{\text{the cats in the room}\},
+  \qquad
+  \Asleep \;=\; \{\text{the things that are asleep}\}.
+\]
+Read ``$\Cat$'' as the property of being a cat, and also as the set of cats. The
+two readings are the same information. Now the logical words become operations on
+sets:
+
+\begin{center}
+\renewcommand{\arraystretch}{1.35}
+\begin{tabular}{l l l}
+\textbf{Logic} & \textbf{Set operation} & \textbf{Reads as}\\
+\hline
+$\Cat \wedge \Asleep$ & $\Cat \cap \Asleep$ & the things that are \emph{both} \\
+$\Cat \vee \Asleep$   & $\Cat \cup \Asleep$ & the things that are \emph{either} \\
+$\neg\,\Asleep$       & everything \emph{not} in $\Asleep$ & the things that are awake \\
+\end{tabular}
+\end{center}
+
+So \textsc{and} is \textbf{intersection} and \textsc{or} is \textbf{union}. A
+sleeping cat lives in $\Cat \cap \Asleep$; a thing that is a cat-or-asleep lives in
+$\Cat \cup \Asleep$. This is probably the picture you already had, and it is exactly
+right.
+
+\paragraph{One more word: \emph{implies}.} The statement ``every cat is asleep''
+says the cat-set sits inside the asleep-set:
+\[
+  \Cat \subseteq \Asleep.
+\]
+That ``$\subseteq$'' --- \emph{is contained in} --- is the logical idea of
+\emph{entailment}, one statement following from another, drawn as sets. Hold onto
+it; it comes back at the end.
+
+% ===========================================================================
+\section{The hidden variable}
+
+Here is the quiet move that everything turns on. When you wrote ``$\Cat$ is the set
+of cats,'' you meant:
+\[
+  \Cat \;=\; \{\, x : x \text{ is a cat} \,\},
+  \qquad\text{``the set of } x \text{ such that } x \text{ is a cat.''}
+\]
+That little $x$ is a \textbf{variable}. It is a \emph{hole} --- a placeholder that
+stands for one thing in the world at a time. You do not need to be taught variables;
+you reached for one the instant you thought of a proposition as a set of things.
+Each element of the set is one thing you could drop into the hole.
+
+A statement \emph{with a hole in it} has a name: a \textbf{predicate}. ``$x$ is
+asleep'' is not true or false on its own --- it depends on which cat you put in for
+$x$. Fill the hole with a particular cat and you get back an ordinary true-or-false
+proposition. And a predicate is, once more, just a set: the set of things that fill
+the hole truthfully.
+\[
+  \Asleep(x) \;\rightsquigarrow\; \{\, x : x \text{ is asleep} \,\}.
+\]
+
+This is the whole difference between the two kinds of logic you may have heard
+named. \emph{Propositional} logic has no hole --- its statements are solid, true or
+false, nothing moving inside. \emph{Predicate} logic lets you cut a hole $x$ into a
+statement and talk about what fills it. The variable is the hole.
+
+% ===========================================================================
+\section{Quantifiers close the hole}
+
+A hole is useful only if you can fill it or close it off. Closing a hole turns a
+predicate back into a plain true-or-false proposition, and there are exactly two
+ways to do it. They are the \textbf{quantifiers}. In the set picture they could not
+be simpler.
+
+\begin{center}
+\renewcommand{\arraystretch}{1.5}
+\begin{tabular}{l l l}
+\textbf{Quantifier} & \textbf{Reads as} & \textbf{True exactly when\dots}\\
+\hline
+$\forall x.\, P(x)$ & for \emph{all} $x$, $P(x)$ & the set $P$ is \emph{everything}\\
+$\exists x.\, P(x)$ & there \emph{exists} an $x$ with $P(x)$ & the set $P$ is \emph{nonempty}\\
+\end{tabular}
+\end{center}
+
+That is the entire machinery. ``For all'' asks: is the truth-set the whole world?
+``There exists'' asks: is the truth-set not empty? The two headline sentences fall
+straight out:
+\[
+\begin{aligned}
+  \underbrace{\forall x.\,\big(\Cat(x) \to \Asleep(x)\big)}_{\text{``every cat is asleep''}}
+  &\;\Longleftrightarrow\; \Cat \subseteq \Asleep,\\[0.6em]
+  \underbrace{\exists x.\,\big(\Cat(x) \wedge \Asleep(x)\big)}_{\text{``some cat is asleep''}}
+  &\;\Longleftrightarrow\; \Cat \cap \Asleep \neq \varnothing.
+\end{aligned}
+\]
+
+% ===========================================================================
+\section{Three cats, and the symbols vanish}
+
+Symbols feel abstract until the world is small enough to count. Make it small. Three
+cats, \lc a, \lc b, \lc c, and suppose the true state of the room is:
+\[
+\renewcommand{\arraystretch}{1.25}
+\begin{array}{c|c}
+  x & \Asleep(x) \\\hline
+  \lc a & \text{T (asleep)} \\
+  \lc b & \text{F (awake)} \\
+  \lc c & \text{T (asleep)}
+\end{array}
+\qquad\text{so the asleep-set is } \{\lc a, \lc c\}.
+\]
+
+Now watch each quantifier \emph{unfold}. With only three things, ``for all'' is
+literally an \textsc{and} with one slot per cat:
+\[
+  \forall x.\, \Asleep(x)
+  \;=\; \Asleep(\lc a) \,\wedge\, \Asleep(\lc b) \,\wedge\, \Asleep(\lc c)
+  \;=\; \text{T} \wedge \text{F} \wedge \text{T}
+  \;=\; \text{\textbf{F}}.
+\]
+``Every cat is asleep'' is \emph{false}, and you can point to why: the single awake
+cat \lc b is the \lc F that drags the whole chain of \textsc{and}s down. One
+exception breaks ``all.''
+
+Dually, ``there exists'' is an \textsc{or} with one slot per cat:
+\[
+  \exists x.\, \Asleep(x)
+  \;=\; \Asleep(\lc a) \,\vee\, \Asleep(\lc b) \,\vee\, \Asleep(\lc c)
+  \;=\; \text{T} \vee \text{F} \vee \text{T}
+  \;=\; \text{\textbf{T}}.
+\]
+``Some cat is asleep'' is \emph{true}: a single \lc T carries an \textsc{or}. Both
+answers agree with the set rule --- $\{\lc a,\lc c\}$ is not the whole world, so
+$\forall$ is false; it is not empty, so $\exists$ is true.
+
+So, stated once and for all:
+\begin{center}
+\fcolorbox{framegray}{bgbox}{\parbox{0.9\linewidth}{\centering
+\vspace{3pt}
+$\forall x.\, P(x) \;=\; P(\lc a) \wedge P(\lc b) \wedge P(\lc c) \wedge \cdots$
+\quad(one \textsc{and} per thing)\\[0.6em]
+$\exists x.\, P(x) \;=\; P(\lc a) \vee P(\lc b) \vee P(\lc c) \vee \cdots$
+\quad(one \textsc{or} per thing)
+\vspace{3pt}
+}}
+\end{center}
+
+And the variable $x$? It is simply the \textbf{index} --- the thing that says
+``which slot.'' ``$x$ ranges over the cats'' means ``walk through \lc a, then \lc b,
+then \lc c.'' A bound variable is a counter stepping through the world.
+
+% ===========================================================================
+\section{Why we bother: worlds too big to list}
+
+With three cats you could throw the quantifier away and just write the \textsc{and}.
+So why the symbol? Because most worlds are not three cats. Take the world to be
+\emph{every natural number} $0, 1, 2, 3, \dots$ Then
+\[
+  \forall x.\, P(x) \;=\; P(0) \,\wedge\, P(1) \,\wedge\, P(2) \,\wedge\, P(3) \,\wedge\, \cdots
+\]
+runs on forever --- a chain of \textsc{and}s you can never finish writing. The
+quantifier $\forall x.\,P(x)$ is the \textbf{finite name for that infinite
+\textsc{and}}. This is the real job of a variable: it lets you say ``all of them''
+in four symbols, however many ``them'' there are, even infinitely many.
+
+\paragraph{Where this points.} It also tells you why a certain tool exists. For
+three cats you prove ``for all'' by \emph{checking each slot}. For infinitely many
+numbers you cannot check them all --- so you prove the unfinishable \textsc{and} a
+different way: show it holds for $0$, and show that whenever it holds for $n$ it
+holds for $n+1$. That is \textbf{mathematical induction}, and now it has an honest
+job description: \emph{induction is how you verify an \textsc{and} too long to
+write down}. That is exactly the move the sibling note
+\texttt{curry-howard-dependent-types.pdf} picks up, where such a proof becomes a
+small program.
+
+% ===========================================================================
+\section{A rule you no longer have to memorise}
+
+One payoff, to show the picture earns its keep. There is a famous pair of rules for
+pushing a \emph{not} past a quantifier:
+\[
+  \neg\,\forall x.\, P(x) \;\equiv\; \exists x.\, \neg P(x),
+  \qquad
+  \neg\,\exists x.\, P(x) \;\equiv\; \forall x.\, \neg P(x).
+\]
+You do not memorise these. They are just \emph{De Morgan's laws} --- the schoolbook
+rules $\neg(A \wedge B) = \neg A \vee \neg B$ --- scaled up to the long chains.
+Unfold and look:
+\[
+  \neg\big(\Asleep(\lc a) \wedge \Asleep(\lc b) \wedge \Asleep(\lc c)\big)
+  \;=\;
+  \neg\Asleep(\lc a) \vee \neg\Asleep(\lc b) \vee \neg\Asleep(\lc c).
+\]
+In words: \emph{not} every cat is asleep $=$ \emph{some} cat is awake. Negation
+flips the quantifier and flips the connective, and pushes the \emph{not} inward,
+because that is all it ever did to \textsc{and} and \textsc{or}.
+
+% ===========================================================================
+\section*{What you now have}
+\addcontentsline{toc}{section}{What you now have}
+
+Three ideas, each resting on the one before:
+
+\begin{itemize}[leftmargin=1.4em]
+\item a \textbf{variable} is a hole, a placeholder for one thing in the world ---
+  equivalently, the index that says ``which thing'';
+\item a \textbf{predicate} is a statement with a hole, which is the same as a set:
+  the things that fill the hole truthfully;
+\item a \textbf{quantifier} closes the hole --- $\forall$ is \textsc{and} over the
+  whole world, $\exists$ is \textsc{or} over the whole world.
+\end{itemize}
+
+Two sentences worth keeping word-for-word:
+\begin{quote}
+\emph{A predicate is a proposition with a free variable; a quantifier binds it.}\\
+\emph{$\forall$ is conjunction over the domain, $\exists$ is disjunction over the
+domain --- which is why $\neg$ swaps them.}
+\end{quote}
+
+From here, \texttt{curry-howard-dependent-types.pdf} asks the next question: not
+\emph{whether} ``every cat is asleep'' is true, but what a \emph{proof} of it is ---
+and that is the door into Lean.
+
+\end{document}
