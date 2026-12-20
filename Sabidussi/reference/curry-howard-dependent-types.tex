@@ -7,11 +7,23 @@
 %  Compile with: tectonic curry-howard-dependent-types.tex
 %  Requires the JuliaMono font (https://juliamono.netlify.app) for code glyphs.
 % ---------------------------------------------------------------------------
+%  WHERE I AM (2026-12-16): §9 Excluded middle trimmed to mechanism; new sections
+%    added --- Introduction and elimination (sec:introelim: a type is primitive,
+%    not a set; the set is its shadow), Four types (sec:fourtypes: Bool/Int/List/
+%    Tree), The reals (sec:reals: ℝ as a quotient of Cauchy sequences, and how
+%    Quotient.lift forces the well-definedness proof).
+%  WHAT'S NEXT: decide placement of the general elim-schema (in sec:introelim vs
+%    fold into sec:inductive-nt); sec:reals forward-refs quotient/integers --- move
+%    it later, or keep as motivation?; optional Float remark in sec:fourtypes.
+%    And the actual Lean syntax/tactics are still ahead --- "the beginning".
+% ---------------------------------------------------------------------------
 
 \usepackage[a4paper,margin=0.95in]{geometry}
 \usepackage{fontspec}
 \usepackage{fvextra}          % fancyvrb + line-breaking; renders unicode code in order
 \usepackage{amssymb,amsmath}
+\usepackage{tikz-cd}
+\usepackage{bussproofs}
 \usepackage{xcolor}
 \usepackage{enumitem}
 \usepackage[colorlinks=true,linkcolor=black,urlcolor=teal,citecolor=black]{hyperref}
@@ -21,6 +33,7 @@
 
 \definecolor{framegray}{RGB}{120,120,120}
 \definecolor{bgcode}{RGB}{248,248,245}
+\definecolor{bgyellow}{RGB}{255,249,196}
 
 % Display Lean code.  Verbatim keeps characters in source order.
 \DefineVerbatimEnvironment{lean}{Verbatim}{%
@@ -31,8 +44,38 @@
 % Inline Lean.  \texttt is JuliaMono; escape _ as \_ inside.
 \newcommand{\lc}[1]{\texttt{\small #1}}
 
+% Curry--Howard colours: type signatures blue, body terms (proofs/programs) red.
+\definecolor{tysig}{RGB}{0,78,170}
+\definecolor{bodyterm}{RGB}{178,34,34}
+\newcommand{\ty}[1]{\textcolor{tysig}{\texttt{\small #1}}}   % inline type signature
+\newcommand{\tm}[1]{\textcolor{bodyterm}{\texttt{\small #1}}}% inline body term
+% Inside leanc blocks (commandchars on): \ctype{..} blue, \cterm{..} red.
+\newcommand{\ctype}[1]{\textcolor{tysig}{#1}}
+\newcommand{\cterm}[1]{\textcolor{bodyterm}{#1}}
+% All-blue listing for signature-only cards.
+\DefineVerbatimEnvironment{leansig}{Verbatim}{%
+  fontsize=\small, breaklines=true, formatcom=\color{tysig},
+  frame=single, framerule=0.4pt, rulecolor=\color{framegray},
+  framesep=7pt, xleftmargin=2pt, xrightmargin=2pt}
+% Coloured Lean block.  commandchars lets \ctype/\cterm wrap parts of a line;
+% safe only because no Lean line here contains a literal backslash or brace.
+\DefineVerbatimEnvironment{leanc}{Verbatim}{%
+  fontsize=\small, breaklines=true, commandchars=\\\{\},
+  frame=single, framerule=0.4pt, rulecolor=\color{framegray},
+  framesep=7pt, xleftmargin=2pt, xrightmargin=2pt}
+
 % A typing / inference rule, kept to amsmath so tectonic needs no extra packages.
 \newcommand{\infrule}[2]{\ensuremath{\dfrac{\,#1\,}{\,#2\,}}}
+
+% Plain code (the type checker), breaking long lines.  From simple-type-checker.tex.
+\DefineVerbatimEnvironment{code}{Verbatim}{%
+  fontsize=\small, breaklines=true, breakanywhere=true,
+  frame=single, framerule=0.4pt, rulecolor=\color{framegray},
+  framesep=7pt, xleftmargin=2pt, xrightmargin=2pt}
+
+% Macros for the predicate-calculus review (from key.tex).
+\newcommand{\Sub}{\operatorname{Sub}}
+\newcommand{\Asleep}{\mathsf{Asleep}}
 
 \title{\bfseries Proofs as Programs\\[0.3em]
   \large The Curry--Howard correspondence and dependent types}
@@ -46,129 +89,1543 @@
 \noindent
 One idea underpins every proof assistant built on type theory, Lean included:
 \emph{a proof is a program, and checking the proof is type-checking the program}.
-This note develops that idea from scratch. We start with the correspondence between
-propositional logic and the typed $\lambda$-calculus, watch it turn computation into
-proof-simplification, and then ask what has to change to accommodate the quantifiers
-$\forall$ and $\exists$. The answer is \emph{dependent types}, and they are the
-reason the Calculus of Inductive Constructions can express ordinary mathematics.
-No type theory is assumed. Familiarity with ordinary mathematical proof is.
-It is a companion to \texttt{intro-to-lean.pdf} in this directory: that note shows
-you how to \emph{read} the Sabidussi formalization; this one explains \emph{why}
-reading a proof and type-checking a term are the same act.
+This note develops that idea from the ground up and is self-contained. We build the
+computational side first: the untyped $\lambda$-calculus with its single rule,
+$\beta$-reduction, and the typed $\lambda$-calculus with a sixty-line type checker. We
+then review propositional logic --- $\wedge$ and $\vee$ read as intersection and union of
+sets, equivalently as product and coproduct --- and state the correspondence for it: a
+proposition is a type, a proof is a term, and simplifying a proof is running a program.
+Predicate calculus follows, with $\forall$ and $\exists$ read as the two adjoints of
+substitution, and then \emph{dependent types}, the reason the Calculus of Inductive
+Constructions can express ordinary mathematics. We assume you are familiar with products,
+coproducts, and adjoints.
 \end{abstract}
 
+\begin{center}
+\textcolor{red}{\textbf{TODO: Make sure the abstract accurately reflects the state of the document}}
+\end{center}
+
+\bigskip
+\begin{center}
+\setlength{\fboxsep}{11pt}%
+\colorbox{bgcode}{%
+\begin{minipage}{0.9\textwidth}\label{box:staircase}%
+{\small\renewcommand{\arraystretch}{1.45}\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llll@{}}
+\textbf{floor} & \textbf{what is added} & \textbf{the types then express} & \textbf{sections}\\
+\hline
+computation & the $\lambda$-calculus, $\beta$ & a proof simplified $=$ a program run & \S\ref{sec:untyped},\ \S\ref{sec:dynamic}\\
+propositional logic & simple types $\to,\times,+,1,0$ & $\to,\ \wedge,\ \vee,\ \top,\ \bot$ & \S\ref{sec:propcalc}--\ref{sec:dictionary}\\
+predicate logic & dependent types & $\forall = \Pi,\quad \exists = \Sigma$ & \S\ref{sec:predcalc},\ \S\ref{sec:deptypes}\\
+number theory & inductive types & $\mathbb{N}$,\ \ equality,\ \ induction & \S\ref{sec:deptypes}--\ref{sec:universes}\\
+algebra & quotient types & $\mathbb{Z}$,\ \ subtraction,\ \ group completion & \S\ref{sec:quotient}--\ref{sec:int-adjoint}\\
+\end{tabular}}
+\smallskip
+
+\textcolor{red}{\textbf{TODO: Make sure the table accurately reflects the state of the document.}}
+\end{minipage}}
+\end{center}
+\bigskip
+
+\clearpage
+\setcounter{tocdepth}{1}
+\tableofcontents
+
 % ===========================================================================
-\section{The one idea}
+\newpage
+\section{$\lambda$-calculus}\label{sec:untyped}
 
-Here is a claim that sounds like a pun and is in fact a theorem:
-
-\begin{quote}
-\emph{Propositions are types. Proofs are terms of those types.}
-\end{quote}
-
-To make sense of it, fix the two words. A \textbf{type} is a specification of data,
-close enough to a set for now: $\mathbb N$ is the type of natural numbers, and we
-write $\lc{3} : \mathbb N$ to say ``$\lc 3$ is a term of type $\mathbb N$.'' A
-\textbf{term} is an inhabitant of a type --- an element of the set, a value, a
-program that produces such a value.
-
-The correspondence, discovered by Curry for the implicational fragment and extended
-to full intuitionistic logic by Howard~\cite{howard}, says: read a proposition $P$ as
-a type, namely \emph{the type of its proofs}. Then
-\[
-  P \text{ is true} \quad\Longleftrightarrow\quad \text{the type } P \text{ is inhabited,}
-\]
-and a specific proof of $P$ \emph{is} a specific term $p : P$. ``True'' means ``has at
-least one element.'' The proof is that element. Nothing more mysterious is going on.
-
-What makes this powerful rather than cute is that the logical connectives turn out to
-be ordinary type constructors you already know from programming.
-
-% ===========================================================================
-\section{The propositional dictionary}
-
-Translate each connective into a way of building a type.
+The $\lambda$-calculus has just three things:
 
 \begin{center}
-\renewcommand{\arraystretch}{1.35}
+\setlength{\fboxsep}{10pt}%
+\colorbox{bgyellow}{%
+\renewcommand{\arraystretch}{1.4}%
+\begin{tabular}{l l}
+\lc{x} & a name.\\
+\lc{λx. body} & an abstraction.\\
+\lc{f a} & an application.\\
+\end{tabular}}
+\end{center}
+
+\noindent The \lc{body} is another $\lambda$-expression, one that in general contains
+\lc{x}. Some examples.
+\begin{align*}
+  &\lc{λx. x}\\
+  &\lc{λx. λy. x}\\
+  &\lc{λf. λx. f x}\\
+  &\lc{λf. λx. f (f x)}\\
+  &\lc{λf. λg. λx. g (f x)}
+\end{align*}
+
+\noindent Since this is a recursive structure it is useful to think of a
+$\lambda$-expression as a \emph{tree}. An abstraction \lc{λx} is a node with one child,
+its body. An application is a node with two children, the function and its argument. We
+mark it \lc{@}. A variable is a leaf. For instance \lc{λf. λx. f (f x)} is the tree
+\begin{center}
+\begin{tikzpicture}[
+    level distance=9mm,
+    level 3/.style={sibling distance=26mm},
+    level 4/.style={sibling distance=16mm},
+    every node/.style={font=\small}]
+  \node {\lc{λf}}
+    child { node {\lc{λx}}
+      child { node {\lc{@}}
+        child { node {\lc{f}} }
+        child { node {\lc{@}}
+          child { node {\lc{f}} }
+          child { node {\lc{x}} }
+        }
+      }
+    };
+\end{tikzpicture}
+\end{center}
+
+It is a useful exercise to write a \emph{parser}: a function that takes a
+$\lambda$-expression as a string and returns this tree as data. A nested list does the
+job, one tagged list per node --- \lc{["var", name]}, \lc{["lambda", param, body]}, and
+\lc{["app", func, arg]} --- so the example above parses to
+\begin{code}
+["lambda", "f",
+  ["lambda", "x",
+    ["app", ["var", "f"],
+            ["app", ["var", "f"], ["var", "x"]]]]]
+\end{code}
+
+\subsection{$\beta$-reduction}\label{sec:beta}
+
+The $\lambda$-calculus has a single rule of computation. To apply a function to an
+argument, substitute the argument for the bound variable in the body:
+\[
+  (\lambda x.\,t)\,p \;\;\rightsquigarrow\;\; t[x := p].
+\]
+The pattern on the left, an abstraction applied to an argument, is a \emph{redex}: the one
+place the rule can fire. The notation $t[x := p]$ reads: take $t$, and replace every free
+$x$ in it by $p$.
+
+Take our example \lc{λf. λx. f (f x)}. On its own it has no redex, so it does not reduce.
+Feed it two arguments, \lc{g} and \lc{a}, and redexes appear. Reduce them in turn.
+\[
+  (\lambda f.\,\lambda x.\,f\,(f\,x))\,g\,a
+    \;\;\rightsquigarrow\;\; (\lambda x.\,g\,(g\,x))\,a
+    \;\;\rightsquigarrow\;\; g\,(g\,a).
+\]
+Each \lc{f} in the body became \lc{g}, so the result applies \lc{g} to \lc{a} twice.
+
+\subsection{Captured variables}\label{sec:capture}
+
+Substitution has a trap. Reduce $(\lambda x.\,\lambda y.\,x)\,y$. The argument is the free
+variable $y$. Replace the outer $x$ by it without thinking and you get $\lambda y.\,y$, the
+identity. That is wrong. The argument $y$ started free. Now a $\lambda y$ sits above it and
+binds it. It has been \emph{captured}.
+
+The fix is to rename. Change the inner bound $y$ to a fresh name $y'$ first. The reduction
+then gives $\lambda y'.\,y$, and the argument stays free, as it must. Substitution that
+renames to prevent capture is \emph{capture-avoiding substitution}. It is the only kind we
+use.
+
+\subsection{Termination and confluence}\label{sec:confluence}
+
+Three facts about $\beta$-reduction matter. First, it need not stop. The term $\Omega =
+(\lambda x.\,x\,x)(\lambda x.\,x\,x)$ reduces to itself, and does so forever. Computation
+can loop.
+
+Second, the order of reduction can decide whether it stops at all. Take $(\lambda
+x.\,y)\,\Omega$. Reduce the outer redex first and the argument $\Omega$ is thrown away
+unused, leaving $y$ in a single step. Reduce the inner $\Omega$ first and you loop forever,
+never reaching the outer redex. One order halts, the other does not.
+
+Third, the order does not change the answer. Any order that does halt, halts at the same
+term, here always $y$. This is the \textbf{Church--Rosser} property. It is what makes ``the
+value of a term'' well defined.
+
+\subsection{Implementation}\label{sec:impl}
+
+We parsed a $\lambda$-expression into a nested list. That tree is enough to run
+$\beta$-reduction in code, and doing so is a good exercise. We do not do it here.
+
+The pieces are already in hand. Walk the tree to find a redex, an application whose function
+is a \lc{lambda} node. Substitute the argument into the body. Rename bound variables as you
+go, to avoid capture (section~\ref{sec:capture}). Repeat until no redex remains. What is
+left is the normal form, when one exists (section~\ref{sec:confluence}).
+
+\begin{center}
+\textcolor{red}{\textbf{TODO: Tidy up the lambda-calculus section and make sure it reads well.}}
+\end{center}
+
+% ===========================================================================
+\newpage
+\section{The typed $\lambda$-calculus}\label{sec:typed}
+
+The \textbf{typed $\lambda$-calculus} keeps the three term forms but tags
+each abstraction with the type of its argument, and admits a term only if the types fit.
+A \textbf{type} is either a base type (we use \lc{Bool} and \lc{Nat}) or an arrow $A \to
+B$, the type of an abstraction taking an $A$ to a $B$. A \textbf{term} is a variable $x$, an
+abstraction $\lambda x\,{:}\,A.\,t$, or an application $f\,a$.
+
+The type system is three rules, run against a \textbf{context} $\Gamma$, a notebook
+recording which variables have which types. Read $\Gamma \vdash t : T$ as ``in context
+$\Gamma$, the term $t$ has type $T$.''
+\[
+  \infrule{x : A \text{ in } \Gamma}{\Gamma \vdash x : A}
+  \qquad
+  \infrule{\Gamma \vdash f : A \to B \quad \Gamma \vdash a : A}{\Gamma \vdash f\,a : B}
+  \qquad
+  \infrule{\Gamma,\, x{:}A \vdash t : B}{\Gamma \vdash \lambda x{:}A.\,t : A \to B}
+\]
+A variable's type is a lookup. An application type-checks when the argument's type
+matches the function's domain, and yields the codomain. An abstraction takes the
+annotation $A$ as its domain and the body's type as its codomain.
+
+\paragraph{The checker is those rules, transcribed.} The crucial point is that type
+checking is \emph{structural recursion over the syntax}, not $\beta$-reduction. It reads
+the term. It never runs it. That is why it always terminates. Each recursive call is
+on a strictly smaller subterm, even though reduction (section~\ref{sec:untyped}) need not terminate.
+The whole checker is one function with one branch per term form.
+\begin{code}
+class IllTyped(Exception): pass    # raised on a category error
+
+Context = dict[str, Type]          # the "notebook of assumptions" (Γ)
+
+def infer(gamma: Context, term: Term) -> Type:
+    # VARIABLE: a lookup, not a computation.
+    if isinstance(term, Variable):
+        if term.name not in gamma:
+            raise IllTyped(f"unbound variable '{term.name}'")
+        return gamma[term.name]
+
+    # APPLICATION (f a): the argument must fit the function's slot.
+    if isinstance(term, Application):
+        function_type = infer(gamma, term.function)
+        argument_type = infer(gamma, term.argument)
+        if not isinstance(function_type, Arrow):
+            raise IllTyped(
+                f"'{term.function}' has type {function_type}, "
+                f"which is not a function — it cannot be applied")
+        if argument_type != function_type.domain:
+            raise IllTyped(f"argument '{term.argument}' has type {argument_type}, "
+                           f"but '{term.function}' expects {function_type.domain}")
+        return function_type.codomain
+
+    # ACTION (λ): extend the context with parameter : input_type, then find the body's type.
+    if isinstance(term, Lambda):
+        extended = dict(gamma)
+        extended[term.parameter] = term.input_type
+        body_type = infer(extended, term.body)
+        return Arrow(term.input_type, body_type)
+\end{code}
+Each branch is one typing rule made executable: the variable rule is a dictionary lookup,
+the application rule checks the domain and returns the codomain, the abstraction rule
+extends the context and assembles the arrow. The full source, with the \lc{Type} and
+\lc{Term} dataclasses and worked examples, is \texttt{stlc.py} and its companion note
+\texttt{simple-type-checker.pdf}. This checker is the right-hand side of the
+correspondence made mechanical. Once propositions are types, it is a proof
+checker.
+
+\paragraph{Typing buys termination.} The untyped calculus can loop:
+$\Omega = (\lambda x.\,x\,x)(\lambda x.\,x\,x)$ reduces to itself forever. It is \emph{untypable}
+--- the self-application $x\,x$ would force $x$ to be at once a function and its own argument.
+Remove such terms, as the typing rules do, and in the simply-typed $\lambda$-calculus every
+well-typed term reduces to a \emph{unique} normal form: it reaches one in finitely many steps by
+any route (strong normalisation), and the route cannot change where it lands (confluence,
+section~\ref{sec:confluence}). The symbols \lc{⟨⟩}$\,:\,1$ and \lc{absurd}$\,:\,0 \to C$ are
+themselves non-reducible, so they stand among the normal forms (section~\ref{sec:truefalse}). We
+state this theorem here without proof. For System~F it is Girard's, 1972, by the method of
+\emph{reducibility candidates} --- the technical heart of \emph{Proofs and Types}. It is also the exact
+reason a \lc{rfl} ever finishes. To decide \lc{a = b} the kernel reduces both sides
+(section~\ref{sec:behaves}), and strong normalisation is the guarantee that the reduction halts.
+Because it always halts, \emph{conversion} is decidable --- and in a theory where types contain terms,
+deciding conversion \emph{is} type checking. The
+idea fits in a few pages. The full result for Lean's calculus is a literature, parts of it still being
+mechanised. One climbs that mountain once, and everyone after stands on it without re-climbing. This is
+not automatic from the
+word ``typed'' --- add a fixpoint operator and the loops return --- but it holds for the calculus
+here, as for System~F and Lean's core. Under Curry--Howard it is the same fact as
+\emph{consistency}: a term that never halts could be given any type, so it would inhabit $0$ and
+prove $\bot$. The calculi that terminate are exactly the ones that are consistent logics.
+
+\begin{center}
+\textcolor{red}{\textbf{TODO: Tidy up the typed lambda calculus section so that it reads well.}}
+\end{center}
+
+% ===========================================================================
+\newpage
+\section{Propositional calculus as sets}\label{sec:propcalc}
+
+Fix a set $U$, the \textbf{universe}. A \textbf{proposition} is a subset of $U$, the set
+of elements at which it holds. ``$P$ entails $Q$'' means every element of $P$ also lies
+in $Q$, the inclusion:
+\[
+  P \vdash Q \quad\Longleftrightarrow\quad P \subseteq Q.
+\]
+The subsets of $U$ ordered by $\subseteq$ form a bounded lattice, and the connectives
+are its operations:
+
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
 \begin{tabular}{l l l}
-\textbf{Logic} & \textbf{Type} & \textbf{A proof / term is\dots}\\
+\textbf{Connective} & \textbf{As a subset of $U$} & \textbf{True}\\
 \hline
-$P \to Q$ & function type $P \to Q$ & a function sending a proof of $P$ to a proof of $Q$\\
-$P \wedge Q$ & product $P \times Q$ & a pair $\langle p, q\rangle$ of a proof of each\\
-$P \vee Q$ & sum $P + Q$ & a tag saying \emph{which} side, plus its proof\\
-$\top$ (true) & unit type & the single trivial element\\
-$\bot$ (false) & empty type & \emph{nothing} --- it has no terms\\
-$\neg P$ & $P \to \bot$ & a function turning a proof of $P$ into a contradiction\\
+$P \wedge Q$ \;(and) & $P \cap Q$ \;(meet) & where both $P$ and $Q$ hold\\
+$P \vee Q$ \;(or) & $P \cup Q$ \;(join) & where either one holds\\
+$\top$ \;(true) & $U$ & everywhere\\
+$\bot$ \;(false) & $\varnothing$ & nowhere\\
 \end{tabular}
 \end{center}
 
-Three of these repay a second look.
-
-\paragraph{Implication is function.} A proof of $P \to Q$ is literally a procedure:
-give it any proof of $P$, it hands back a proof of $Q$. The logical rule of
-\emph{modus ponens} --- from $P$ and $P \to Q$ infer $Q$ --- is nothing but
-\emph{function application}. If $f : P \to Q$ and $p : P$ then $f\,p : Q$. Writing the
-two inference rules as typing judgments (read $\Gamma \vdash t : T$ as ``in context
-$\Gamma$, the term $t$ has type $T$''):
-\[
-  \text{introduce } {\to}:\;\;
-  \infrule{\Gamma,\, x : P \;\vdash\; t : Q}{\Gamma \;\vdash\; (\lambda x.\,t) : P \to Q}
-  \qquad\qquad
-  \text{eliminate } {\to}:\;\;
-  \infrule{\Gamma \vdash f : P \to Q \quad \Gamma \vdash p : P}{\Gamma \vdash f\,p : Q}.
-\]
-These are exactly the introduction and elimination rules for implication in natural
-deduction --- and exactly the formation and application rules for the typed
-$\lambda$-calculus. Same rules, two readings.
-
-\paragraph{Negation is refutation.} There is no primitive ``not.'' To prove $\neg P$
-you exhibit a function $P \to \bot$: assume a proof of $P$ and derive an element of the
-empty type, which cannot exist. This is \emph{proof by contradiction} made
-constructive --- and it quietly flags what the correspondence does \emph{not} give you
-for free, a point we return to in \S\ref{sec:classical}.
-
-\paragraph{False is empty.} The proposition $\bot$ is the type with no terms. ``From a
-contradiction, anything'' (\emph{ex falso}) becomes the unique function out of the
-empty type: with no inputs to handle, it trivially targets any type at all.
+\noindent That is the whole of propositional calculus, read as subsets.
 
 % ===========================================================================
-\section{The correspondence is dynamic: computation is proof simplification}
+\subsection{Products and coproducts}\label{sec:prodcoprod}
 
-So far the dictionary is static. Its real depth is that it respects
-\emph{computation}.
+Read the ordered set of propositions as a category. The objects are the subsets of $U$.
+There is one arrow $P \vdash Q$ exactly when $P \subseteq Q$, and none otherwise. In that category the meet $P \cap Q$ is the
+\textbf{product}, the largest proposition with an arrow to each of $P$ and $Q$. The
+join $P \cup Q$ is the \textbf{coproduct}, the smallest with an arrow from each.
+\[
+\begin{tikzcd}[row sep=large, column sep=large]
+& X \arrow[d, dashed] \arrow[ddl, bend right=20] \arrow[ddr, bend left=20] & \\
+& P \cap Q \arrow[dl] \arrow[dr] & \\
+P & & Q
+\end{tikzcd}
+\qquad\qquad
+\begin{tikzcd}[row sep=large, column sep=large]
+P \arrow[dr] \arrow[ddr, bend right=20] & & Q \arrow[dl] \arrow[ddl, bend left=20] \\
+& P \cup Q \arrow[d, dashed] & \\
+& Y &
+\end{tikzcd}
+\]
+
+% ===========================================================================
+\subsection{Adjoints}\label{sec:adjoints}
+
+These two are themselves adjoints. Let $\Delta$ be the \emph{diagonal}, $P \mapsto
+(P, P)$, which duplicates a proposition into the product $\Sub(U) \times \Sub(U)$ ordered
+componentwise. This is a functor. Join and meet are the left and right adjoints of $\Delta$:
+\[
+  \operatorname{Hom}(P \vee Q,\, R) \;\cong\; \operatorname{Hom}\big((P,Q),\, (R,R)\big),
+  \qquad
+  \operatorname{Hom}\big((R,R),\, (P,Q)\big) \;\cong\; \operatorname{Hom}(R,\, P \wedge Q).
+\]
+Here every hom-set has at most one element. There is an arrow exactly when the inclusion
+holds. So each isomorphism says no more than a biconditional of inclusions:
+\[
+  P \vee Q \subseteq R \iff (P, Q) \subseteq (R, R),
+  \qquad
+  R \subseteq P \wedge Q \iff (R, R) \subseteq (P, Q).
+\]
+
+% ===========================================================================
+\newpage
+\section{Proofs in propositional logic}\label{sec:oneidea}
+
+Write $A \to B$, read ``$A$ implies $B$'', for the proposition \emph{if $A$ then $B$}. It fails whenever $A$ is true
+and $B$ is false, that is on the set $A \cap B^{c}$. $A \to B$ is the complement of this
+set, $(A \cap B^{c})^{c}$, which by De Morgan's law is $A^{c} \cup B$.
+
+\subsection{Assumptions}
+We start with a set $\Gamma$ of \textbf{assumptions}. Write
+$\Gamma \vdash P$ for ``$\Gamma$ entails $P$.'' In terms of
+sets this is the inclusion $\bigcap \Gamma \subseteq P$, every point satisfying all the
+assumptions in $\Gamma$ also satisfying $P$.
+
+\subsection{Derivations}
+A \textbf{derivation} is a finite tree built from the two rules below. Its leaves are
+assumptions, and each step follows from the ones above it by a rule. Implication has two
+rules, each given first in English, then as a rule, then in terms of sets.
+
+\paragraph{Introduction.} If the assumptions together with $P$ entail $Q$, then the
+assumptions alone entail $P \to Q$.
+\[
+  \infrule{\Gamma,\, P \;\vdash\; Q}{\Gamma \;\vdash\; P \to Q}
+\]
+In sets this is the equivalence $\bigcap \Gamma \cap P \subseteq Q$ exactly when $\bigcap
+\Gamma \subseteq P^{c} \cup Q$.
+
+\paragraph{Elimination.} If the assumptions entail $P \to Q$ and also entail $P$, then
+they entail $Q$.
+\[
+  \infrule{\Gamma \;\vdash\; P \to Q \quad \Gamma \;\vdash\; P}{\Gamma \;\vdash\; Q}
+\]
+In sets, if $\bigcap \Gamma \subseteq P^{c} \cup Q$ and $\bigcap \Gamma \subseteq P$ then
+$\bigcap \Gamma \subseteq Q$, because $(P^{c} \cup Q) \cap P \subseteq Q$.
+
+\subsection{Example}
+Here is an example of a proof that $P \to Q$ and $Q \to R$ entail $P \to R$.
+\begin{center}
+\begin{prooftree}
+\AxiomC{$\Gamma, P \vdash P \to Q$}
+\AxiomC{$\Gamma, P \vdash P$}
+\RightLabel{\scriptsize elim}
+\BinaryInfC{$\Gamma, P \vdash Q$}
+\AxiomC{$\Gamma, P \vdash Q \to R$}
+\RightLabel{\scriptsize elim}
+\BinaryInfC{$\Gamma, P \vdash R$}
+\RightLabel{\scriptsize intro}
+\UnaryInfC{$\Gamma \vdash P \to R$}
+\end{prooftree}
+\end{center}
+Take the assumptions $\Gamma = \{P \to Q,\ Q \to R\}$, and suppose $P$ as well.
+Elimination on $P \to Q$ and $P$ entails $Q$. Elimination on $Q \to R$ and $Q$ entails
+$R$. Introduction then removes $P$ from the assumptions, so $\Gamma$ alone entails $P \to
+R$.
+
+\medskip
+\noindent As a picture, the proof is a tree: its root is the conclusion, each node follows from
+its children, and the leaves are assumptions.
+\begin{center}
+\begin{tikzpicture}[every node/.style={font=\footnotesize}]
+  \node (root) at (0,0)      {$\Gamma \vdash P \to R$};
+  \node (r)    at (0,1.3)    {$\Gamma, P \vdash R$};
+  \node (q)    at (-2.1,2.6) {$\Gamma, P \vdash Q$};
+  \node (qr)   at (2.1,2.6)  {$\Gamma, P \vdash Q \to R$};
+  \node (pq)   at (-3.5,3.9) {$\Gamma, P \vdash P \to Q$};
+  \node (p)    at (-0.7,3.9) {$\Gamma, P \vdash P$};
+  \draw (root)--(r) (r)--(q) (r)--(qr) (q)--(pq) (q)--(p);
+\end{tikzpicture}
+\end{center}
+
+We could have done this purely with sets, and suppose now the two assumptions hold
+everywhere. In general three propositions $P$, $Q$, $R$ overlap in every possible way:
+\begin{center}
+\begin{tikzpicture}[thick]
+  \draw (90:0.6) circle (1.1);
+  \draw (210:0.6) circle (1.1);
+  \draw (330:0.6) circle (1.1);
+  \node at (0,1.95) {$P$};
+  \node at (-1.75,-1.05) {$Q$};
+  \node at (1.75,-1.05) {$R$};
+\end{tikzpicture}
+\end{center}
+``$P \to Q$ everywhere'' forces $P \cap Q^{c} = \varnothing$, and ``$Q \to R$ everywhere''
+forces $Q \cap R^{c} = \varnothing$. Those are the two shaded regions:
+\begin{center}
+\begin{tikzpicture}[thick]
+  \begin{scope}
+    \clip (90:0.6) circle (1.1);
+    \fill[blue!25] (90:0.6) circle (1.1);
+    \fill[white] (210:0.6) circle (1.1);
+  \end{scope}
+  \begin{scope}
+    \clip (210:0.6) circle (1.1);
+    \fill[blue!25] (210:0.6) circle (1.1);
+    \fill[white] (330:0.6) circle (1.1);
+  \end{scope}
+  \draw (90:0.6) circle (1.1);
+  \draw (210:0.6) circle (1.1);
+  \draw (330:0.6) circle (1.1);
+  \node at (0,1.95) {$P$};
+  \node at (-1.75,-1.05) {$Q$};
+  \node at (1.75,-1.05) {$R$};
+\end{tikzpicture}
+\end{center}
+They must be empty. Nothing lies in $P$ outside $Q$, and nothing in $Q$ outside $R$.
+Emptying them slides $P$ inside $Q$ and $Q$ inside $R$, so the circles collapse to nested
+ones:
+\begin{center}
+\begin{tikzpicture}[thick]
+  \draw (0,0) circle (2cm);
+  \node at (0,1.55) {$R$};
+  \draw (0,-0.25) circle (1.35cm);
+  \node at (0,0.75) {$Q$};
+  \draw (0,-0.5) circle (0.7cm);
+  \node at (0,-0.5) {$P$};
+\end{tikzpicture}
+\end{center}
+Now $P$ lies inside $R$, so $P \to R$ holds everywhere too.
+
+\begin{center}
+\textcolor{red}{\textbf{TODO: Tidy up the proofs in propositional calculus section and make sure it reads well.}}
+\end{center}
+
+% ===========================================================================
+\newpage
+\section{A theorem prover for propositional logic}
+Testing whether a theorem is true is just testing whether the intersection of the assumptions lies within the goal. But for a universe of size $n$ there are $2^n$ possible worlds we would have to test, so this is not how we do it. Instead we search for a \emph{derivation}: a finite tree of rule applications rooted at the goal, with an axiom at every leaf.
+
+To decide whether a set of assumptions $\Gamma$ entails a goal $G$, written $\Gamma \vdash G$, we work \emph{backwards} from it: ask which rule could have produced it, apply that rule in reverse, and replace the goal with the simpler subgoal (or subgoals) the rule requires. For example, to prove $\varnothing \vdash p \to (q \to p)$, work backwards:
+\begin{itemize}[leftmargin=1.4em]
+\item $\varnothing \vdash p \to (q \to p)$. An implication, so move $p$ into the assumptions.
+\item $p \vdash q \to p$. Again an implication, so move $q$ in.
+\item $p,\ q \vdash p$. The goal $p$ is among the assumptions. This leaf is an axiom, and the branch closes.
+\end{itemize}
+
+Using an assumption means breaking it down by its outermost connective. In every case the assumption itself is removed from the context and replaced by whatever it yields. What it yields depends on its shape, and the shapes are exactly the branches of the loop over $\Gamma$:
+\begin{itemize}[leftmargin=1.4em]
+\item $p \wedge q$ yields both parts. Add $p$ and $q$, then prove the goal. (\lc{phi[0] == 'and'})
+\item $p \vee q$ forces a \emph{case split}. Prove the goal twice, once with $p$ added and once with $q$ added. Both must close. (\lc{phi[0] == 'or'})
+\item $p \to q$ with the antecedent $p$ atomic, when $p$ is already present, yields $q$ by modus ponens. Add $q$, then prove the goal. (\lc{is\_atom(a)})
+\item $(c \wedge d) \to b$ is rewritten as the curried $c \to (d \to b)$, which takes its place. (\lc{a[0] == 'and'})
+\item $(c \vee d) \to b$ is replaced by the two implications $c \to b$ and $d \to b$, both added to the context at once (not a case split: both hold together). (\lc{a[0] == 'or'})
+\item $(c \to d) \to b$ is the subtle case, Dyckhoff's rule. Its use splits into two searches that must both close. One adds $d \to b$ to the assumptions and proves $c \to d$. The other adds $b$ to the assumptions and proves the original goal. (\lc{a[0] == 'imp'})
+\end{itemize}
+
+\newpage
+\paragraph{Why must this halt?} Give each formula a \emph{weight}. An atom or $\bot$ weighs $1$. A conjunction or disjunction weighs its two parts, plus one. An implication weighs its consequent plus \emph{twice} its antecedent, plus one. Every rule replaces a formula by lighter ones. For $\wedge$, $\vee$, and modus ponens that is plain: $p \wedge q$, of weight $3$, becomes $p$ and $q$, of weight $1$ each. The one rule where it is not obvious is $(c \wedge d) \to b$ rewritten as $c \to (d \to b)$, which has the same \emph{number} of connectives. That is exactly why the antecedent is weighted double: $(c \wedge d) \to b$ then weighs $8$ and $c \to (d \to b)$ weighs $7$, so the step still goes downhill. Every rule lowers the weight.
+
+\paragraph{Representing a formula.} We store a formula as a syntax tree, written as a nested tuple whose first entry is a \emph{tag} naming the connective and whose remaining entries are its sub-formulas:
+\begin{itemize}[leftmargin=1.4em]
+\item an atom is \lc{('var', 'p')};
+\item falsum $\bot$ is the childless \lc{('bot',)};
+\item $A \to B$ is \lc{('imp', A, B)};
+\item $A \wedge B$ is \lc{('and', A, B)};
+\item $A \vee B$ is \lc{('or', A, B)};
+\item negation is not a separate case --- $\neg A$ is simply $A \to \bot$.
+\end{itemize} Read from the outside in, $(p \wedge q) \to p$ is therefore
+\begin{code}
+('imp', ('and', ('var','p'), ('var','q')), ('var','p'))
+\end{code}
+\newpage
+The rule set is Dyckhoff's contraction-free calculus, chosen because every premise is strictly simpler than its conclusion, so the search always terminates.
+\begin{code}
+BOT = ('bot',)
+def is_atom(f): return f[0] == 'var'
+
+def prove(gamma, goal):
+    if goal in gamma or BOT in gamma:
+        return True
+    if goal[0] == 'and':
+        if prove(gamma, goal[1]) and prove(gamma, goal[2]): return True
+    if goal[0] == 'or':
+        if prove(gamma, goal[1]) or prove(gamma, goal[2]): return True
+    if goal[0] == 'imp':
+        if prove(gamma | {goal[1]}, goal[2]): return True
+    for phi in gamma:
+        rest = gamma - {phi}
+        if phi[0] == 'and':
+            if prove(rest | {phi[1], phi[2]}, goal): return True
+        elif phi[0] == 'or':
+            if prove(rest | {phi[1]}, goal) and prove(rest | {phi[2]}, goal):
+                return True
+        elif phi[0] == 'imp':
+            a, b = phi[1], phi[2]
+            if is_atom(a) or a == BOT:
+                if a in rest and prove(rest | {b}, goal): return True
+            elif a[0] == 'and':
+                c, d = a[1], a[2]
+                if prove(rest | {('imp', c, ('imp', d, b))}, goal): return True
+            elif a[0] == 'or':
+                c, d = a[1], a[2]
+                if prove(rest | {('imp', c, b), ('imp', d, b)}, goal): return True
+            elif a[0] == 'imp':
+                c, d = a[1], a[2]
+                if prove(rest | {('imp', d, b)}, ('imp', c, d)) \
+                   and prove(rest | {b}, goal): return True
+    return False
+\end{code}
+
+\begin{center}
+\textcolor{red}{\textbf{TODO: Tidy up the theorem prover for propositional logic section and make sure it reads well.}}
+\end{center}
+
+% ===========================================================================
+\newpage
+\section{$\wedge$ and $\vee$ are already in the $\lambda$-calculus}\label{sec:andor}
+
+The vanilla $\lambda$-calculus of section~\ref{sec:untyped} already contains $\wedge$ and $\vee$.
+A conjunction is a \textbf{pair}: an ordinary term that holds two things until a chooser asks for
+one. A disjunction is a \textbf{tagged value}: an ordinary term that runs one of two branches.
+Nothing is added --- the terms use variables, abstraction, and application alone, and their
+reduction rules are plain $\beta$.
+\[
+\begin{aligned}
+  \lc{And.intro}\;p\;q  &\;\text{ is }\; \lambda f.\, f\,p\,q,\\
+  \lc{And.left}         &\;\text{ is }\; \lambda r.\, r\,(\lambda a.\,\lambda b.\,a),\\
+  \lc{And.right}        &\;\text{ is }\; \lambda r.\, r\,(\lambda a.\,\lambda b.\,b),\\[4pt]
+  \lc{Or.inl}\;a        &\;\text{ is }\; \lambda u.\,\lambda v.\, u\,a,\\
+  \lc{Or.inr}\;b        &\;\text{ is }\; \lambda u.\,\lambda v.\, v\,b,\\
+  \lc{Or.elim}\;s\;f\;g &\;\text{ is }\; s\,f\,g.
+\end{aligned}
+\]
+Unfolding the abbreviations and applying $\beta$-reduction gives the rules we want.
+\[
+\begin{aligned}
+  \lc{And.left (And.intro p q)}
+    &\;\equiv\; (\lambda r.\, r\,(\lambda a.\lambda b.\,a))\,(\lambda f.\, f\,p\,q)\\
+    &\;\rightsquigarrow\; (\lambda f.\, f\,p\,q)\,(\lambda a.\lambda b.\,a)\\
+    &\;\rightsquigarrow\; (\lambda a.\lambda b.\,a)\,p\,q\\
+    &\;\rightsquigarrow\; (\lambda b.\,p)\,q\\
+    &\;\rightsquigarrow\; p.
+\end{aligned}
+\]
+\[
+\begin{aligned}
+  \lc{And.right (And.intro p q)}
+    &\;\equiv\; (\lambda r.\, r\,(\lambda a.\lambda b.\,b))\,(\lambda f.\, f\,p\,q)\\
+    &\;\rightsquigarrow\; (\lambda f.\, f\,p\,q)\,(\lambda a.\lambda b.\,b)\\
+    &\;\rightsquigarrow\; (\lambda a.\lambda b.\,b)\,p\,q\\
+    &\;\rightsquigarrow\; (\lambda b.\,b)\,q\\
+    &\;\rightsquigarrow\; q.
+\end{aligned}
+\]
+\[
+\begin{aligned}
+  \lc{Or.elim (Or.inl a) f g}
+    &\;\equiv\; (\lambda u.\lambda v.\, u\,a)\,f\,g\\
+    &\;\rightsquigarrow\; (\lambda v.\, f\,a)\,g\\
+    &\;\rightsquigarrow\; f\,a.
+\end{aligned}
+\]
+\[
+\begin{aligned}
+  \lc{Or.elim (Or.inr b) f g}
+    &\;\equiv\; (\lambda u.\lambda v.\, v\,b)\,f\,g\\
+    &\;\rightsquigarrow\; (\lambda v.\, v\,b)\,g\\
+    &\;\rightsquigarrow\; g\,b.
+\end{aligned}
+\]
+
+% ===========================================================================
+\newpage
+\section{$\top$ and $\bot$ must be added}\label{sec:truefalse}
+
+Unlike $\wedge$ and $\vee$, these two are not $\lambda$-terms, so we add them as new symbols.
+\[
+  \lc{⟨⟩} \;:\; 1, \qquad\qquad \lc{absurd} \;:\; 0 \to C.
+\]
+where $C$ can be anything. The symbol $\top$ has an introduction and no elimination. The symbol $\bot$ has an elimination but
+no introduction. Neither can form a \emph{detour}. So every proof involving them is already in normal form, and so there is
+nothing to compute. The
+absence of a reduction is not a gap in the correspondence. It is the correspondence reporting,
+faithfully, that these proofs have no detour to remove.
+
+The symbols $\top$ and $\bot$ satisfy the following laws.
+\[
+  A \wedge \top \;\leftrightarrow\; A, \qquad
+  A \vee \bot \;\leftrightarrow\; A, \qquad
+  A \vee \top \;\leftrightarrow\; \top, \qquad
+  A \wedge \bot \;\leftrightarrow\; \bot.
+\]
+Their witnesses are the following.
+\[
+\begin{aligned}
+  A \wedge \top \to A        &\;:\; \lc{And.left},\\
+  A \to A \wedge \top         &\;:\; \lambda a.\,\lc{And.intro}\;a\;\lc{⟨⟩},\\
+  A \vee \bot \to A           &\;:\; \lambda p.\,\lc{Or.elim}\;p\;(\lambda a.\,a)\;\lc{absurd},\\
+  A \to A \vee \bot           &\;:\; \lc{Or.inl},\\
+  A \vee \top \to \top        &\;:\; \lambda x.\,\lc{⟨⟩},\\
+  \top \to A \vee \top        &\;:\; \lambda x.\,\lc{Or.inr}\;\lc{⟨⟩},\\
+  A \wedge \bot \to \bot      &\;:\; \lc{And.right},\\
+  \bot \to A \wedge \bot      &\;:\; \lc{absurd}.
+\end{aligned}
+\]
+Every one is already a normal form.
+
+% ===========================================================================
+\newpage
+\section{Proofs in Lean}\label{sec:dictionary}
+
+\begin{center}
+\setlength{\fboxsep}{11pt}%
+\colorbox{bgyellow}{%
+\begin{minipage}{0.9\textwidth}
+\textbf{The correspondence, for propositional logic.}\; Simply-typed $\lambda$-calculus ---
+with function, product, sum, unit, and empty types --- \emph{is} intuitionistic propositional
+logic. A proposition is a type, a proof is a term, and a type is inhabited exactly when its
+proposition is provable.
+\end{minipage}}
+\end{center}
+\bigskip
+
+In Lean a proposition is a type, and a proof is a term of that type.
+\begin{leanc}
+variable (P Q R \ctype{: Prop})
+\end{leanc}
+\noindent The Lean keyword \lc{variable} fixes \ty{P}, \ty{Q}, \ty{R} as propositions.
+
+\subsection{True}
+$\textcolor{tysig}{\top}$ is the proposition that holds everywhere. In Lean it is \ty{True}, a type built in to
+the core library, with a single proof \tm{trivial}.
+\begin{leanc}
+\cterm{trivial} \ctype{: True}
+\cterm{fun _ => trivial} \ctype{: P → True}
+\end{leanc}
+
+\subsection{The \lc{Or} type}
+\ty{Or} is an inductive type built in to Lean's
+core library, with signature
+\[ \textcolor{tysig}{\lc{Or} : \lc{Prop} \to \lc{Prop} \to \lc{Prop}}. \]
+It takes two propositions and returns one. We can also use the notation \ty{P ∨ Q} instead of
+\ty{Or P Q}.
+There are two builtin \emph{constructors} that build a proof, and one \emph{eliminator} that uses one.
+\begin{leansig}
+Or.inl  : P → P ∨ Q
+Or.inr  : Q → P ∨ Q
+Or.elim : P ∨ Q → (P → R) → (Q → R) → R
+\end{leansig}
+\noindent This is the shape of every inductive type in Lean: constructors that say how its
+terms are built, and an eliminator that says how one is consumed.
+
+\newpage
+\subsection{The \lc{And} type}
+\ty{And} is the mirror image, also built in to the core library, with the same signature.
+\[ \textcolor{tysig}{\lc{And} : \lc{Prop} \to \lc{Prop} \to \lc{Prop}}. \]
+We can also write \ty{P ∧ Q} instead of \ty{And P Q}.
+Where \ty{Or} had two constructors and one eliminator, \ty{And} has the dual --- one
+\emph{constructor} to build a proof, and two \emph{projections} to take one apart.
+\begin{leansig}
+And.intro : P → Q → P ∧ Q
+And.left  : P ∧ Q → P
+And.right : P ∧ Q → Q
+\end{leansig}
+
+\subsection{$\vee$ is a sum, $\wedge$ is a product}
+A proof of \ty{P ∨ Q} is a proof of \emph{one} side, tagged with which.
+\begin{leanc}
+\cterm{fun p => Or.inl p} \ctype{: P → P ∨ Q}
+\cterm{fun q => Or.inr q} \ctype{: Q → P ∨ Q}
+\end{leanc}
+\noindent Let \tm{pq} denote a variable that is either a proof of \ty{P} or a proof of \ty{Q}.
+To extract a result \ty{R} you must handle both possibilities: supply a function
+\ty{f : P → R} and a function \ty{g : Q → R}, and \lc{Or.elim} runs \tm{f} if \tm{pq} is of
+type \ty{P} and \tm{g} if \tm{pq} is of type \ty{Q}.
+\begin{leanc}
+\cterm{fun (pq }\ctype{: P ∨ Q}\cterm{) (f }\ctype{: P → R}\cterm{) (g }\ctype{: Q → R}\cterm{) => Or.elim pq f g}
+\end{leanc}
+
+\medskip
+\noindent A proof of $\textcolor{tysig}{P \wedge Q}$ is the opposite: a proof of \emph{both} sides at once. From a
+proof \ty{p : P} and a proof \ty{q : Q}, \lc{And.intro} builds a proof of \ty{P ∧ Q}. The two
+projections take it back apart.
+\begin{leanc}
+\cterm{fun (p }\ctype{: P}\cterm{) (q }\ctype{: Q}\cterm{) => And.intro p q}
+\cterm{fun (And.intro p _) => p} \ctype{: P ∧ Q → P}
+\cterm{fun (And.intro _ q) => q} \ctype{: P ∧ Q → Q}
+\end{leanc}
+
+\newpage
+\subsection{Implication is function}
+A proof of $\textcolor{tysig}{P \to Q}$ is a procedure: give it any proof of $\textcolor{tysig}{P}$, it hands back a proof of $\textcolor{tysig}{Q}$.
+\begin{leanc}
+\cterm{fun (f }\ctype{: P → Q}\cterm{) (p }\ctype{: P}\cterm{) => f p}
+\end{leanc}
+
+Take the proof built in section~\ref{sec:oneidea}, that $\textcolor{tysig}{P \to Q}$ and $\textcolor{tysig}{Q \to R}$ entail $\textcolor{tysig}{P \to R}$. In Lean we must exhibit a function of the appropriate type. This is easy. It is just
+function composition.
+\begin{leanc}
+\cterm{fun pq qr p => qr (pq p)} \ctype{: (P → Q) → (Q → R) → (P → R)}
+\end{leanc}
+\noindent Here is a second example. Currying.
+\begin{leanc}
+\cterm{fun h p q => h (And.intro p q)} \ctype{: (P ∧ Q → R) → (P → Q → R)}
+\cterm{fun h pq => h (And.left pq) (And.right pq)} \ctype{: (P → Q → R) → (P ∧ Q → R)}
+\end{leanc}
+\noindent As sets, write $A \to B$ for $(A \cap B^{c})^{c}$ and $\wedge$ for $\cap$. Both sides
+then unfold to the same set, so the two are equal:
+\[ \textcolor{tysig}{(P \wedge Q \to R) \;=\; (P \cap Q \cap R^{c})^{c} \;=\; (P \to Q \to R).} \]
+
+\subsection{Entails}
+$\textcolor{tysig}{P} \vdash \textcolor{tysig}{Q}$, ``$\textcolor{tysig}{P}$ entails
+$\textcolor{tysig}{Q}$,'' is the same as the implication $\textcolor{tysig}{P \to Q}$. Read as
+sets (section~\ref{sec:propcalc}) it is the inclusion $\textcolor{tysig}{P \subseteq Q}$, which
+holds exactly when $\textcolor{tysig}{P \cap Q^{c} = \varnothing}$: nothing in
+$\textcolor{tysig}{P}$ lies outside $\textcolor{tysig}{Q}$.
+
+\subsection{Negation is refutation}
+$\textcolor{tysig}{\bot}$ is the proposition that holds nowhere. In Lean it is \ty{False}, the type with no proof
+at all. From a proof of \ty{False} you can build a proof of anything --- that is
+\lc{False.elim}.
+\begin{leanc}
+\cterm{False.elim} \ctype{: False → P}
+\end{leanc}
+\noindent In Lean we represent ``not'' as a function $\textcolor{tysig}{P \to \lc{False}}$.
+
+\medskip
+\noindent The type $\textcolor{tysig}{P \to \lc{False}}$ is well-formed for \emph{every}
+$\textcolor{tysig}{P}$. Writing it down costs nothing. Whether it holds a \emph{proof} is a
+separate question. A term of it would turn any proof of $\textcolor{tysig}{P}$ into a proof
+of $\textcolor{tysig}{\lc{False}}$, and $\textcolor{tysig}{\lc{False}}$ has none. So such a
+term exists exactly when $\textcolor{tysig}{P}$ is itself uninhabited, with no proof ever to
+feed it. That is what it means for $\textcolor{tysig}{P}$ to be false. Not that we hold a
+proof of $\textcolor{tysig}{\lc{False}}$, but that the refutation type $\textcolor{tysig}{P
+\to \lc{False}}$ is non-empty. A type is always well-formed. A term of it is a separate
+achievement.
+
+\medskip
+\noindent Take $\textcolor{tysig}{P = \lc{False}}$ itself. The refutation type is then
+$\textcolor{tysig}{\lc{False} \to \lc{False}}$, which is $\textcolor{tysig}{\neg \lc{False}}$,
+the claim that $\textcolor{tysig}{\lc{False}}$ is false. The criterion above decides it with no
+further work: the type is inhabited exactly when its premise is uninhabited, and
+$\textcolor{tysig}{\lc{False}}$ is the uninhabited type. So a term exists. It is the identity
+function, which exhibits the proof.
+\begin{leanc}
+\cterm{fun x => x} \ctype{: False → False}
+\end{leanc}
+\noindent Nothing is manufactured here. The bound variable has type \ty{False}, the body must
+have type \ty{False}, and the variable already is one, so the function type-checks by
+bookkeeping alone. The body never runs, because no proof of \ty{False} is ever supplied to it.
+This is the whole content of ``$\textcolor{tysig}{\lc{False}}$ is false'': not a proof of
+$\textcolor{tysig}{\lc{False}}$, but a term of its refutation type, and the plainest such term
+is the one that promises to hand back what it was never given.
+
+\medskip
+\noindent Double negation is the function $\textcolor{tysig}{P \to (P \to \lc{False}) \to \lc{False}}$. Given a proof
+\tm{p} of \ty{P} and a refutation \tm{np} of \ty{P}, apply \tm{np} to \tm{p} and you land in
+\ty{False}.
+\begin{leanc}
+\cterm{fun (p }\ctype{: P}\cterm{) (np }\ctype{: P → False}\cterm{) => np p} \ctype{: P → (P → False) → False}
+\end{leanc}
+\noindent Its converse, $\textcolor{tysig}{((P \to \lc{False}) \to \lc{False}) \to P}$, is
+\emph{not} a term. We will discuss this further in Section~\ref{sec:classical}.
+
+\subsection{De Morgan's laws}
+To refute \ty{P ∨ Q} is to refute each side. This law holds both ways, an equivalence.
+\begin{leanc}
+\ctype{((P ∨ Q) → False) → (P → False) ∧ (Q → False)}
+\cterm{fun h => And.intro (fun p => h (Or.inl p)) (fun q => h (Or.inr q))}
+\ctype{((P → False) ∧ (Q → False)) → ((P ∨ Q) → False)}
+\cterm{fun h pq => Or.elim pq (And.left h) (And.right h)}
+\end{leanc}
+\noindent The conjunction law holds in one direction only.
+\begin{leanc}
+\ctype{((P → False) ∨ (Q → False)) → ((P ∧ Q) → False)}
+\cterm{fun h pq => Or.elim h (fun np => np (And.left pq)) (fun nq => nq (And.right pq))}
+\end{leanc}
+\noindent Its converse $\textcolor{tysig}{((P \wedge Q) \to \lc{False}) \to \big((P \to \lc{False}) \vee (Q \to \lc{False})\big)}$ is \emph{not} a term. We will discuss this further in Section~\ref{sec:classical}.
+
+\begin{center}
+\textcolor{red}{\textbf{TODO: Tidy up the proofs in Lean section.}}
+\end{center}
+
+% ===========================================================================
+\newpage
+\section{Excluded middle}\label{sec:em}
+
+In the previous section we saw two propositions we could not prove: the converse double negation
+$((P \to \lc{False}) \to \lc{False}) \to P$ and the De Morgan law
+$((P \wedge Q) \to \lc{False}) \to ((P \to \lc{False}) \vee (Q \to \lc{False}))$. We recover them both
+by adding a single new term, \textbf{excluded middle}:
+\[ \lc{em} \;:\; P \vee (P \to \lc{False}) \qquad \text{for every proposition } P. \]
+This is the difference between intuitionistic and classical logic.
+
+\medskip\noindent\emph{Double negation} $((P \to \lc{False}) \to \lc{False}) \to P$:
+\[ \lambda h.\; \lc{Or.elim}\,(\lc{em}\,P)\,(\lambda p.\,p)\,(\lambda np.\,\lc{absurd}\,(h\,np)). \]
+
+\noindent Let's unpack this. The term $\lc{em}\,P$ is of type $P \vee (P \to \lc{False})$. If it's a
+$P$ we apply $\lambda p.\,p$ and get a $P$. If it's a $P \to \lc{False}$ then we apply $h$ to it. We
+can do this because $h$ is a $(P \to \lc{False}) \to \lc{False}$, so we get a \lc{False}. The function
+\lc{absurd} takes a \lc{False} and gives a $P$, so we get a $P$.
+
+\medskip\noindent\emph{Peirce's law} $((P \to Q) \to P) \to P$:
+\[ \lambda f.\; \lc{Or.elim}\,(\lc{em}\,P)\,(\lambda p.\,p)\,(\lambda np.\, f\,(\lambda p.\,\lc{absurd}\,(np\,p))). \]
+
+\noindent The same unpacking. Again $\lc{em}\,P$ splits. If it's a $P$ we apply $\lambda p.\,p$ and get
+a $P$. If it's a $P \to \lc{False}$, call it $np$, we must still produce a $P$. The only thing that
+produces one is $f$, and $f$ wants a $P \to Q$. We build it. The term $\lambda p.\,\lc{absurd}\,(np\,p)$
+takes a $p$, feeds it to $np$ to get a \lc{False}, and \lc{absurd} turns that \lc{False} into a $Q$.
+Feed this $P \to Q$ to $f$ and we get a $P$.
+
+\smallskip\noindent In subsets the same law is immediate. A proposition is a subset of $U$, with
+$\lc{False} = \varnothing$ and implication $A \to B = A^{c} \cup B$. Peirce's law reduces to the whole
+universe.
+\[
+\begin{aligned}
+  P \to Q &= P^{c} \cup Q,\\
+  (P \to Q) \to P &= (P^{c} \cup Q)^{c} \cup P = (P \cap Q^{c}) \cup P = P,\\
+  ((P \to Q) \to P) \to P &= P \to P = P^{c} \cup P = U.
+\end{aligned}
+\]
+The model is Boolean, so the last step $P^{c} \cup P = U$ holds for free. That step is \lc{em} as a set
+identity --- the one move the $\lambda$-term had to supply by hand.
+
+\medskip\noindent\emph{De Morgan} $((P \wedge Q) \to \lc{False}) \to (P \to \lc{False}) \vee (Q \to \lc{False})$:
+\[
+\begin{aligned}
+\lambda h.\; \lc{Or.elim}\,(\lc{em}\,P)\,
+  &\big(\lambda p.\,\lc{Or.elim}\,(\lc{em}\,Q)\,(\lambda q.\,\lc{absurd}\,(h\,(\lc{And.intro}\,p\,q)))\,(\lambda nq.\,\lc{Or.inr}\,nq)\big)\\
+  &(\lambda np.\,\lc{Or.inl}\,np).
+\end{aligned}
+\]
+
+\noindent The same again, one level deeper. Split on $\lc{em}\,P$. If it's a $P$, call it $p$, we hold
+no disjunct yet, so split on $\lc{em}\,Q$. If that gives a $Q$, call it $q$, then \lc{And.intro}\,$p$\,$q$
+is a proof that $P \wedge Q$ holds. But $h$ is a proof that $P \wedge Q$ is \emph{false}. So this case
+cannot really happen --- in it we would hold both a proof of $P \wedge Q$ and a refutation of it. We must
+still write a term for it, because \lc{Or.elim} asks for a branch on each side of $\lc{em}\,Q$, whether or
+not that side can occur. The contradiction is the way out. Applying $h$ to \lc{And.intro}\,$p$\,$q$ gives a
+\lc{False}, and \lc{absurd} turns a \lc{False} into any type we need --- here the disjunction
+$(P \to \lc{False}) \vee (Q \to \lc{False})$ we are building. If instead it gives a
+$Q \to \lc{False}$, call it $nq$, that is the right disjunct, $\lc{Or.inr}\,nq$. Finally the outer split. If
+$\lc{em}\,P$ is a $P \to \lc{False}$, call it $np$, that is the left disjunct, $\lc{Or.inl}\,np$.
+
+\begin{center}
+\textcolor{red}{\textbf{TODO: Tidy up the excluded middle section.}}
+\end{center}
+
+% ===========================================================================
+\newpage
+\section{\texttt{sorry} in Lean}
+That finished term is not how the proof is \emph{written}. It is
+\emph{grown}. You start with the whole proposition as a single hole --- Lean writes it \lc{sorry} ---
+and fill it step by step, each step either closing a hole or splitting it into smaller ones. We build
+a term of type $((P \wedge Q) \to \lc{False}) \to G$, writing $G$ for the goal
+$(P \to \lc{False}) \vee (Q \to \lc{False})$. Watch the body grow and the open holes shrink.
+
+\smallskip\noindent\textit{One hole} --- the whole proof is a single \lc{sorry}.
+\begin{lean}
+sorry
+\end{lean}
+\noindent$\vdash\ ((P \wedge Q) \to \lc{False}) \to G$
+
+\smallskip\noindent\textit{It is a function} --- introduce $h$.
+\begin{lean}
+fun h => sorry
+\end{lean}
+\noindent$h : (P \wedge Q) \to \lc{False}\ \ \vdash\ \ G$
+
+\smallskip\noindent\textit{Branch on} \lc{em P} --- one hole becomes two.
+\begin{lean}
+fun h => Or.elim (em P) sorry sorry
+\end{lean}
+\noindent$\vdash\ P \to G$ \qquad\text{and}\qquad $\vdash\ (P \to \lc{False}) \to G$
+
+\smallskip\noindent\textit{Fill the easy branch} --- $np$ \emph{is} the left disjunct.
+\begin{lean}
+fun h => Or.elim (em P) sorry (fun np => Or.inl np)
+\end{lean}
+\noindent$\vdash\ P \to G$ \quad (one hole left)
+
+\smallskip\noindent\textit{Branch that one on} \lc{em Q} --- one hole becomes two.
+\begin{lean}
+fun h => Or.elim (em P)
+  (fun p => Or.elim (em Q) sorry sorry)
+  (fun np => Or.inl np)
+\end{lean}
+\noindent$p : P\ \ \vdash\ \ Q \to G$ \qquad\text{and}\qquad $p : P\ \ \vdash\ \ (Q \to \lc{False}) \to G$
+
+\smallskip\noindent\textit{Fill both} --- $nq$ is the right disjunct; the $q$ corner is impossible,
+discharged by the contradiction.
+\begin{lean}
+fun h => Or.elim (em P)
+  (fun p => Or.elim (em Q)
+    (fun q  => absurd (h (And.intro p q)))
+    (fun nq => Or.inr nq))
+  (fun np => Or.inl np)
+\end{lean}
+\noindent No holes. The kernel checks it, and the proof is done.
+
+\smallskip\noindent The context grows --- $h$, then $h, p$, then $h, p, q$ --- while the target shrinks
+--- $\dots \to G$, then $G$, then the bare disjuncts. Each \lc{sorry} carried its own context and its
+own target, and that pair is the \emph{goal}. A branch is simply two holes side by side, which is why
+no single evolving statement could ever hold it. The proof is the finished tree; these snapshots are
+where its frontier stood at each step.
+
+\begin{center}
+\textcolor{red}{\textbf{TODO: Clean up sorry in Lean section.}}
+\end{center}
+
+% ===========================================================================
+\newpage
+\section{Curry--Howard for classical logic}
+Beyond the vanilla simply-typed $\lambda$-calculus --- in which
+$\wedge$ and $\vee$ already live (section~\ref{sec:andor}) --- classical propositional logic needs
+exactly three new symbols:
+\[ \lc{⟨⟩} \,:\, 1, \qquad \lc{absurd} \,:\, 0 \to C, \qquad \lc{em} \,:\, P \vee (P \to \lc{False}). \]
+With them the correspondence is at last exact.
+
+\medskip
+\begin{center}
+\setlength{\fboxsep}{11pt}%
+\colorbox{bgyellow}{%
+\begin{minipage}{0.9\textwidth}
+\textbf{The correspondence, classically.}\; Propositional logic read through sets --- intersection,
+union, and \emph{complement} --- is the simply-typed $\lambda$-calculus extended by \lc{⟨⟩},
+\lc{absurd}, and \lc{em}. Each type signature is a proposition, and each function of that type is a
+proof.
+\end{minipage}}
+\end{center}
+
+\paragraph{Extending the checker.} For completeness we extend the type-checker of
+section~\ref{sec:typed} to the three new terms. Nothing else changes: the variable, application, and
+abstraction branches are exactly as before. We add one branch each for $\lc{⟨⟩} : 1$, \lc{absurd}, and
+\lc{em}, writing \lc{One} for the unit type $1$, \lc{Zero} for the empty type $0$, and \lc{Or} for $\vee$.
+\begin{code}
+    # ⟨⟩ : 1 — the unit type has one inhabitant, and it needs no checking.
+    if isinstance(term, Unit):
+        return One
+
+    # absurd e : C — from a term of the empty type 0, a term of ANY type C.
+    # The target C travels with the term, the way a recursor's motive does.
+    if isinstance(term, Absurd):
+        if infer(gamma, term.proof) != Zero:
+            raise IllTyped("absurd expects a term of the empty type 0")
+        return term.target
+
+    # em P : P ∨ (P → False) — the one axiom, well-typed for every P.
+    if isinstance(term, EM):
+        return Or(term.prop, Arrow(term.prop, Zero))   # False is the empty type 0
+\end{code}
+\lc{⟨⟩} always type-checks, with type $1$. \lc{absurd} type-checks only when its argument has the empty
+type, and then yields whatever target it carries. \lc{em} is an axiom, so it type-checks at every $P$ and
+returns the disjunction $P \vee (P \to \lc{False})$.
+
+\begin{center}
+\textcolor{red}{\textbf{TODO: Double check the code here.}}
+\end{center}
+
+% ===========================================================================
+\newpage
+\section{Computation is proof simplification}\label{sec:dynamic}
 
 A natural-deduction proof can contain a \emph{detour}: prove $P \to Q$ by assuming
 $P$, then immediately apply it to a proof of $P$ you already had. The proof-theoretic
-operation of removing that detour is \emph{normalisation} (Gentzen's cut-elimination,
-in sequent form). On the term side the very same move is
+operation of removing that detour is \emph{normalisation}. On the term side the very same move is
 \[
   (\lambda x.\,t)\,p \;\;\rightsquigarrow\;\; t[x := p],
 \]
-ordinary $\beta$-reduction: call the function, substitute the argument. So:
+the $\beta$-reduction of section~\ref{sec:untyped}. Calling a
+function and substituting its argument is the very same act as removing a logical
+detour. So:
 
 \begin{center}
 \emph{Simplifying a proof} \;=\; \emph{running a program.}
 \end{center}
 
-This is the half of Curry--Howard that is easy to state and easy to underestimate. It
-means a proof is not an inert certificate; it is executable. It is also the reason
-type-checking a proof involves \emph{evaluating} terms --- which will matter the moment
-types start to mention values.
+\subsection{An example}
+
+Take the proof of section~\ref{sec:oneidea} again. We hold
+$pq : P \to Q$ and $qr : Q \to R$, together with a proof $p : P$, and we want a proof of $R$.
+The direct route is immediate: feed $p$ to $pq$ to get a $Q$, then feed that to $qr$ to get an
+$R$.
+\[ qr\,(pq\,p) \;:\; R. \]
+
+\noindent Here is a more convoluted way to do exactly the same thing:
+\[ (\lambda x.\,qr\,(pq\,x))\,p \;:\; R. \]
+
+\noindent Now apply $\beta$-reduction.
+\[ (\lambda x.\,qr\,(pq\,x))\,p \;\;\rightsquigarrow\;\; qr\,(pq\,p). \]
+
+\medskip
+\noindent As a proof simplification.
+\begin{center}
+\emph{With the detour}\\[6pt]
+\begin{prooftree}
+\AxiomC{$P$}
+\AxiomC{$P \to Q$}
+\BinaryInfC{$Q$}
+\AxiomC{$Q \to R$}
+\BinaryInfC{$R$}
+\UnaryInfC{$P \to R$}
+\AxiomC{$P$}
+\BinaryInfC{$R$}
+\end{prooftree}
+\end{center}
+\begin{center}
+\emph{Detour removed}\\[6pt]
+\begin{prooftree}
+\AxiomC{$P$}
+\AxiomC{$P \to Q$}
+\BinaryInfC{$Q$}
+\AxiomC{$Q \to R$}
+\BinaryInfC{$R$}
+\end{prooftree}
+\end{center}
+
+\begin{center}
+\textcolor{red}{\textbf{TODO: Need a better example here, this is trivial.}}
+\end{center}
 
 % ===========================================================================
-\section{What the propositional story cannot say}
+\newpage
+\section{System T}\label{sec:systemt}
 
-Everything above handles ``and, or, implies, not.'' It cannot yet express
+System~T is the smallest extension of the typed $\lambda$-calculus (section~\ref{sec:typed}) that can
+do arithmetic. System~T adds one new base type $\mathbb N$ and two constructors
+\[ \lc{zero} : \mathbb N, \qquad\qquad \lc{succ} : \mathbb N \to \mathbb N, \]
+plus one eliminator --- the recursor:
+\[ \lc{rec} : A \to (\mathbb N \to A \to A) \to \mathbb N \to A. \]
+Here is how it's used:
+\[ \lc{rec}\ z\ s\ \lc{zero} \;\rightsquigarrow\; z, \qquad\qquad
+   \lc{rec}\ z\ s\ (\lc{succ}\ m) \;\rightsquigarrow\; s\ m\ (\lc{rec}\ z\ s\ m). \]
+To recurse on $\lc{succ}\ m$, hand the step the predecessor $m$ and the result \emph{already computed
+at $m$}. That is primitive recursion.
+
+Three examples. Addition:
+\[ \lc{add}\ m\ n \;:=\; \lc{rec}\ n\ (\lambda j.\,\lambda r.\ \lc{succ}\ r)\ m. \]
+\[ \lc{add}\ 2\ 3 \;\rightsquigarrow\; \lc{succ}\,(\lc{add}\ 1\ 3) \;\rightsquigarrow\; \lc{succ}\,(\lc{succ}\,(\lc{add}\ 0\ 3)) \;=\; \lc{succ}\,(\lc{succ}\ 3) \;=\; 5. \]
+Multiplication:
+\[ \lc{mul}\ m\ n \;:=\; \lc{rec}\ \lc{zero}\ (\lambda j.\,\lambda r.\ \lc{add}\ r\ n)\ m. \]
+\[ \lc{mul}\ 2\ 3 \;\rightsquigarrow\; \lc{add}\,(\lc{mul}\ 1\ 3)\ 3 \;\rightsquigarrow\; \lc{add}\,(\lc{add}\ 0\ 3)\ 3 \;=\; \lc{add}\ 3\ 3 \;=\; 6. \]
+Factorial:
+\[ \lc{fac}\ n \;:=\; \lc{rec}\ (\lc{succ}\ \lc{zero})\ (\lambda j.\,\lambda r.\ \lc{mul}\ (\lc{succ}\ j)\ r)\ n. \]
+\[ \lc{fac}\ 3 \;\rightsquigarrow\; \lc{mul}\ 3\,(\lc{mul}\ 2\,(\lc{mul}\ 1\ 1)) \;=\; 6. \]
+
+\begin{center}
+\setlength{\fboxsep}{11pt}%
+\colorbox{bgyellow}{%
+\begin{minipage}{0.9\textwidth}
+\textbf{Total.}\; Every System~T term terminates. Reduction always reaches a normal form. We do not
+prove this here --- the cost of a proof is transfinite induction up to $\varepsilon_0$, the strength of
+Peano arithmetic (section~\ref{sec:fullchecker}).
+\end{minipage}}
+\end{center}
+
+\subsection{Theorems}
+Take \lc{add} from above. Two laws hold by computation:
+\[ \lc{add}\ \lc{zero}\ n \;\rightsquigarrow\; n, \qquad\qquad
+   \lc{add}\ (\lc{succ}\ m)\ n \;\rightsquigarrow\; \lc{succ}\,(\lc{add}\ m\ n). \]
+The recursor fires on \lc{zero}, then on \lc{succ}. No proof is needed. You run the program.
+
+The mirror law does not reduce:
+\[ \lc{add}\ n\ \lc{zero} \;=\; n. \]
+\lc{add} recurses on its first argument, and here that argument is the variable \lc{n}. The recursor has
+no constructor to fire on, so it is stuck. The law is true, but running the program cannot show it. You
+prove it by induction on \lc{n}. The base \lc{add zero zero} reduces to \lc{zero}. The step turns
+\lc{add (succ k) zero} into \lc{succ (add k zero)}, which is \lc{succ k} by the hypothesis.
+
+This is the gap. System~T computes. Proving a law about \emph{all} \lc{n} needs induction, and that
+induction sits outside the calculus, not inside it. Dependent types bring it inside, as a term
+(section~\ref{sec:induction}).
+
+% ===========================================================================
+\newpage
+\section{\texttt{rfl} in Lean}
+The recursor we wrote with Greek letters is already in Lean, under the name \lc{Nat.rec}, and Lean's
+\lc{+} is built from it. The Lean kernel --- the type checker --- carries a terminating evaluator, the
+very reduction System~T is made of. \lc{rfl} is the instruction to run it. Lean's \lc{+} recurses
+on its \emph{second} argument, so --- mirroring the \lc{add} above --- the free law is \lc{n + 0} and
+the earned one \lc{0 + n}. Watch what \lc{rfl} does with each:
+\begin{lean}
+example (n : Nat) : n + 0 = n := rfl             -- accepted
+example (n : Nat) : 0 + n = n := rfl             -- rejected
+example (n : Nat) : 0 + n = n := Nat.zero_add n  -- accepted
+\end{lean}
+Line~1: the \lc{0} lets the recursor fire, \lc{n + 0} reduces to \lc{n}, and the two sides reach the
+same normal form. \lc{rfl} is accepted. Line~2: the \emph{same equation}, but \lc{0 + n} has the
+variable \lc{n} where the recursor needs a constructor, so it is stuck --- its normal form is
+\lc{0 + n}, not \lc{n}. \lc{rfl} is rejected. Line~3: the equation is true all the same, and provable by
+induction --- here by the library lemma \lc{Nat.zero\_add}, already on the shelf.
+
+\paragraph{\lc{rfl} and \lc{Eq} are not the same thing.} \lc{Eq a b}, written \lc{a = b}, is a
+\emph{type}, the proposition ``\lc{a} equals \lc{b}''. It is broad. It can be proved many ways, by
+computation, by induction, or by rewriting. \lc{rfl} is only \emph{one} of its inhabitants, the one that
+does nothing but reduce both sides and check they coincide. So \lc{rfl} succeeds on a strictly narrower
+class than \lc{Eq} covers:
+\[ \text{\lc{a} and \lc{b} reach the same normal form} \quad\Longleftrightarrow\quad
+   \text{\lc{rfl : a = b} type checks.} \]
+Read the right-hand side carefully. It is \emph{not} ``\lc{a = b} is provable''. That is strictly
+weaker. \lc{0 + n = n} is provable, yet \lc{rfl} fails on it. Reduction is blind to the variable
+\lc{n}, and a proof is not.
+
+The definitional equality $\equiv$, ``reduces to the same normal form'', stays a \emph{judgment}. It is
+checked by running the evaluator, in Lean as in System~T, and is never itself a type. That evaluator is
+one small, \emph{decidable}, always-terminating piece of Lean, and \lc{rfl} is the instruction to run
+it. Everything around it is undecidable. Proving an \lc{Eq} that does \emph{not} reduce, like
+\lc{0 + n = n}, needs a genuine proof, found by induction or by hand, not by evaluation. So \lc{rfl} is
+the shadow that $a \equiv b$ casts into the object language. \lc{Eq} is the roomier type the shadow
+lives in. Reaching its other inhabitants, the equalities with a variable in them, is exactly the work of
+the dependent recursor of section~\ref{sec:induction}.
+
+\begin{center}
+\textcolor{red}{\textbf{TODO: Clean up this section.}}
+\end{center}
+
+% ===========================================================================
+\newpage
+\section{Lists and trees, with only $\mathbb N$}\label{sec:encode}
+System~T has one inductive type, $\mathbb N$, and no way to add another. A type of lists would be a
+\emph{new} recursive type, $\lc{List}\ \mathbb N = 1 + \mathbb N \times \lc{List}\ \mathbb N$ --- a
+fixpoint of types, which System~T cannot form. (Products do not rescue it. A product $\mathbb N \times
+\cdots \times \mathbb N$ has a fixed arity, and a list does not.) So a list cannot be a new \emph{type}.
+It must be an \emph{element} of a type we already have. We make it a natural number.
+
+\paragraph{One pairing, and lists fall out.} We need a pairing --- a bijection
+$\langle\cdot,\cdot\rangle : \mathbb N \times \mathbb N \to \mathbb N$ with projections $\pi_1,\pi_2$. We
+do not add one to System~T. We build it from the recursor already in hand. Cantor's will do:
+\[ \langle x, y\rangle \;=\; \tfrac{(x+y)(x+y+1)}{2} + y. \]
+It uses only addition, multiplication and halving, each a System~T term. Recovering $x$ and $y$ from
+$\langle x,y\rangle$ is a search bounded by the input, so it too is primitive recursive. The pairing, the
+projections $\pi_1,\pi_2$, the predecessor \lc{pred} and \lc{iszero} are therefore System~T terms, not
+new primitives. Now a list \emph{is} a number:
 \[
-  \forall n \in \mathbb N,\; n + 0 = n,
+\begin{aligned}
+\lc{nil}         &:= \lc{zero}, &\qquad \lc{cons}\ x\ xs &:= \langle x, xs\rangle + 1, \\
+\lc{null?}\ n    &:= \lc{iszero}\ n, &\qquad \lc{head}\ n &:= \pi_1(\lc{pred}\ n), \\
+\lc{tail}\ n     &:= \pi_2(\lc{pred}\ n). & &
+\end{aligned}
 \]
-because two ingredients are missing. We have no $\forall$, and we have no way to even
-\emph{write} the proposition $n + 0 = n$, whose very statement mentions a \emph{value}
-$n$. Both gaps close with a single generalisation.
+The $+1$ is the whole trick. It keeps every \lc{cons} nonzero, so \lc{zero} is left free to mean
+\lc{nil}, and \lc{null?} is just \lc{iszero}. To read a list back, strip the $+1$ with \lc{pred} and
+take the two projections. Watch $[1,2] = \lc{cons}\ 1\ (\lc{cons}\ 2\ \lc{nil})$ build up:
+\[ \lc{cons}\ 2\ \lc{nil} = \langle 2,0\rangle + 1 = 4, \qquad
+   \lc{cons}\ 1\ 4 = \langle 1,4\rangle + 1 = 20. \]
+The whole list is the one number \lc{20}. Reading back, $\lc{head}\ \lc{20} = \pi_1(19) =
+\pi_1\langle 1,4\rangle = 1$, then $\lc{tail}\ \lc{20} = \pi_2(19) = 4 = \lc{cons}\ 2\ \lc{nil}$, and one
+more step gives \lc{2} and then \lc{nil}. The list $[1,2]$ and the number \lc{20} are the same object.
+
+\paragraph{Trees, one layer up.} A binary tree with a number at each leaf needs only one more idea: a
+\emph{tag} to tell a leaf from a node. Parity is free for the job --- even for a leaf, odd for a node,
+with \lc{even?} and \lc{half} again primitive recursive:
+\[
+\begin{aligned}
+\lc{leaf}\ x    &:= 2x, &\qquad \lc{node}\ l\ r &:= 2\,\langle l, r\rangle + 1, \\
+\lc{isLeaf?}\ t &:= \lc{even?}\ t, &\qquad \lc{left}\ t &:= \pi_1\big(\lc{half}(\lc{pred}\ t)\big), \\
+\lc{leafval}\ t &:= \lc{half}\ t, &\qquad \lc{right}\ t &:= \pi_2\big(\lc{half}(\lc{pred}\ t)\big).
+\end{aligned}
+\]
+So $\lc{node}\ (\lc{leaf}\ 3)\ (\lc{leaf}\ 5)$ is the number \lc{293}. The leaves are \lc{6} and \lc{10},
+their pair $\langle 6,10\rangle = 146$, and $2\cdot 146 + 1 = 293$. It is odd, so a node, and
+$\lc{half}(\lc{pred}\ \lc{293}) = 146 = \langle 6,10\rangle$, whose projections \lc{6} and \lc{10} are
+the two even leaves, carrying \lc{3} and \lc{5}. The tree is the number \lc{293}.
+
+\paragraph{What it costs.} Building these structures and taking them apart is primitive recursion, so it
+is all System~T. Recursing \emph{over} a tree --- summing its leaves, say --- is primitive recursive
+too, but by \emph{course-of-values} recursion (recurse carrying the whole history so far, itself a coded
+list), heavier than the one-step recursor, and we do not write it out. The point is only this. Every
+\emph{finite} list and \emph{finite} tree is already a natural number in disguise, and the one recursor
+System~T has reaches it. Having only $\mathbb N$ costs nothing for finite data.
+
+\begin{center}
+\textcolor{red}{\textbf{TODO: understand this section.}}
+\end{center}
 
 % ===========================================================================
-\section{Dependent types}
+\newpage
+\section{A non-Turing complete example}
+Every term halts, so System~T cannot loop. That is a genuine limitation, not a technicality. No System~T
+term runs forever, and Turing-completeness requires that some do. So System~T is not Turing-complete, and
+the one missing piece has a name.
+
+To get general recursion you add a single term, a fixpoint:
+\[ \lc{fix} : (A \to A) \to A, \qquad\qquad \lc{fix}\ f \;\rightsquigarrow\; f\,(\lc{fix}\ f). \]
+It is the recursor with its guard removed. \lc{rec} fires only on a constructor, \lc{zero} or
+\lc{succ}\ m, and recurses on the smaller $m$, so it always stops. \lc{fix} fires on nothing and
+recurses on nothing smaller, so it need not stop.
+
+The cost is everything System~T was built to keep. The term \lc{fix}\,$(\lambda x.\,x)$ reduces to
+itself forever, so strong normalisation is gone. And $\lambda x.\,x$ has type $P \to P$ for every $P$, so
+\lc{fix}\,$(\lambda x.\,x)$ inhabits every $P$ --- a proof of everything, which is a proof of nothing.
+The logic is inconsistent.
+
+So System~T leaves \lc{fix} out by design. The omission is exactly what keeps every term total, the logic
+consistent, and \lc{rfl} decidable. Add \lc{fix} and you gain Turing-completeness and lose all three at
+once.
+
+\begin{center}
+\textcolor{red}{\textbf{TODO: understand this section.}}
+\end{center}
+
+% ===========================================================================
+\newpage
+\section{General induction}\label{sec:geninduction}
+
+\subsection{The notation}
+We extend our System~T with one piece of syntax. To introduce a type $T$, we
+write $\mathbf{data}\ T\ \mathbf{where}$ and list its constructors, each of the form
+\[ c : A_1 \to \cdots \to A_k \to T \qquad (k \ge 0). \]
+A constructor that takes no arguments ($k = 0$) is written simply $c : T$.
+
+From the constructors the toy writes the recursor. For a result type $C$ it takes one \emph{method} $M_i$ per
+constructor $c_i$ and consumes a $T$,
+\[ \lc{rec}_T : M_1 \to \cdots \to M_n \to T \to C. \]
+To obtain the type of $M_i$ from the type of $c_i$, replace the final $T$ with a $C$, and insert an extra
+$C$ after each remaining $T$. Four declarations show the range.
+
+\subsection{Examples}
+\emph{The naturals,} the type we already had.
+\[ \mathbf{data}\ \mathbb N\ \mathbf{where}\quad \lc{zero} : \mathbb N, \quad \lc{succ} : \mathbb N \to \mathbb N \]
+\[ \lc{rec}_{\mathbb N} : \underbrace{C}_{M_1} \to \underbrace{(\mathbb N \to C \to C)}_{M_2} \to \mathbb N \to C. \]
+This is System~T's recursor on the nose (section~\ref{sec:systemt}). The method $M_2 = \mathbb N \to C \to C$
+is not \lc{succ}'s type. \lc{succ}'s one argument is a recursive $\mathbb N$, so $M_2$ takes that
+$\mathbb N$, then the $C$ already computed on it, then returns a $C$. \lc{succ}'s codomain $\mathbb N$
+became the result $C$, because the recursor turns an $\mathbb N$ into a $C$ rather than handing one back.
+$\mathbb N$ is now one declaration, not a built-in.
+
+The body comes off the constructors too, one equation each.
+\[ \lc{rec}_{\mathbb N}\,z\,s\,\lc{zero} \rightsquigarrow z, \qquad
+   \lc{rec}_{\mathbb N}\,z\,s\,(\lc{succ}\,m) \rightsquigarrow s\,m\,(\lc{rec}_{\mathbb N}\,z\,s\,m). \]
+You never write this. In the toy the body is derived from the constructors, not supplied. We spell it out
+only to show what was derived. \lc{zero} takes the base $z$. \lc{succ}\,m fires the step $s$ on the
+predecessor $m$ and on the result already computed there.
+
+\emph{Booleans,} with no recursive argument, so no $C$ is inserted.
+\[ \mathbf{data}\ \mathbb B\ \mathbf{where}\quad \lc{false} : \mathbb B, \quad \lc{true} : \mathbb B \]
+\[ \lc{rec}_{\mathbb B} : \underbrace{C}_{M_1} \to \underbrace{C}_{M_2} \to \mathbb B \to C. \]
+That is \lc{if-then-else}. With nothing to recurse into, each branch of the body just returns its method.
+\[ \lc{rec}_{\mathbb B}\,a\,b\,\lc{false} \rightsquigarrow a, \qquad
+   \lc{rec}_{\mathbb B}\,a\,b\,\lc{true} \rightsquigarrow b. \]
+
+\emph{Lists,} where the recursive \lc{cons} argument inserts the $C$.
+\[ \mathbf{data}\ \lc{List}\,A\ \mathbf{where}\quad \lc{nil} : \lc{List}\,A, \quad
+   \lc{cons} : A \to \lc{List}\,A \to \lc{List}\,A \]
+\[ \lc{rec}_{\lc{List}} : \underbrace{C}_{M_1} \to \underbrace{(A \to \lc{List}\,A \to C \to C)}_{M_2} \to \lc{List}\,A \to C. \]
+The method gets the head $a$, the tail $as$, and the result already computed for the tail.
+\[ \lc{rec}_{\lc{List}}\,z\,f\,\lc{nil} \rightsquigarrow z, \qquad
+   \lc{rec}_{\lc{List}}\,z\,f\,(\lc{cons}\,a\,as) \rightsquigarrow f\,a\,as\,(\lc{rec}_{\lc{List}}\,z\,f\,as). \]
+
+\emph{Trees,} with two recursive arguments, so two $C$s and two recursive calls.
+\[ \mathbf{data}\ \lc{Tree}\,A\ \mathbf{where}\quad \lc{leaf} : \lc{Tree}\,A, \quad
+   \lc{node} : \lc{Tree}\,A \to A \to \lc{Tree}\,A \to \lc{Tree}\,A \]
+\[ \lc{rec}_{\lc{Tree}} : \underbrace{C}_{M_1} \to \underbrace{(\lc{Tree}\,A \to C \to A \to \lc{Tree}\,A \to C \to C)}_{M_2} \to \lc{Tree}\,A \to C. \]
+The step $g$ is handed each subtree and the result computed on it.
+\[ \lc{rec}_{\lc{Tree}}\,z\,g\,\lc{leaf} \rightsquigarrow z, \qquad
+   \lc{rec}_{\lc{Tree}}\,z\,g\,(\lc{node}\,l\,a\,r) \rightsquigarrow g\,l\,(\lc{rec}_{\lc{Tree}}\,z\,g\,l)\,a\,r\,(\lc{rec}_{\lc{Tree}}\,z\,g\,r). \]
+
+\subsection{The computation rule}
+Those four bodies all obey one rule, worth stating once on its own. The declaration fixes the recursor
+uniquely. It is not something you define. It is one function, of the type above, running by a single rule,
+the $\iota$-rule. The rule mirrors the method. When $\lc{rec}_T$ meets a constructor $c_i$ applied to its
+arguments, it fires the matching method $m_i$. It passes each argument, and after every argument of type
+$T$, the result of recursing on that argument. Each body in the examples is this one rule, read off a
+different list of constructors.
+
+It always terminates. Every recursive call lands on a constructor's argument, a strictly smaller term, so
+the recursion bottoms out on the structure of the data --- the guard of section~\ref{sec:systemt}, now for
+every declared type.
+
+\subsection{Functions on inductive datatypes}
+To write a function on a new type you do not spell out the recursion. You call the recursor and supply its
+methods. The methods are the right-hand sides of the $\iota$-rule, so supplying them \emph{is} writing the
+computation. Three functions show the pattern.
+
+\emph{Length of a list.} Ignore the head, add one for the tail.
+\[ \lc{length} := \lambda xs.\ \lc{rec}_{\lc{List}}\ \lc{zero}\ (\lambda a.\,\lambda as.\,\lambda r.\ \lc{succ}\,r)\ xs. \]
+The two methods are the two bodies from the examples. On \lc{nil} the recursor returns \lc{zero}. On a
+\lc{cons} it fires the step on the head, the tail, and $r$, the length already computed for the tail. The
+step here ignores the head and returns $\lc{succ}\,r$. To run the function, fire the $\iota$-rule until no
+constructor is left.
+\[ \lc{length}\,(\lc{cons}\,7\,\lc{nil}) \;\rightsquigarrow\; \lc{succ}\,(\lc{length}\,\lc{nil}) \;\rightsquigarrow\; \lc{succ}\,\lc{zero} \;=\; 1. \]
+
+\emph{Sum of a list.} The same shape, adding the head rather than counting it.
+\[ \lc{sum} := \lambda xs.\ \lc{rec}_{\lc{List}}\ \lc{zero}\ (\lambda a.\,\lambda as.\,\lambda r.\ \lc{add}\,a\,r)\ xs,
+   \qquad \lc{sum}\,(\lc{cons}\,1\,(\lc{cons}\,2\,\lc{nil})) \rightsquigarrow 3. \]
+
+\emph{Size of a tree.} Two recursive arguments, so the step is handed both computed results, $ls$ and $rs$.
+\[ \lc{size} := \lambda t.\ \lc{rec}_{\lc{Tree}}\ \lc{zero}\ (\lambda l.\,\lambda ls.\,\lambda a.\,\lambda r.\,\lambda rs.\ \lc{succ}\,(\lc{add}\,ls\,rs))\ t. \]
+A \lc{leaf} has size \lc{zero}. A \lc{node} is one more than the sizes of its two subtrees. You never make
+the recursive calls. The recursor hands you $ls$ and $rs$ already computed, and you combine them.
+
+All of this runs. The companion file \texttt{systemt\_ind.py} is this notation made executable. The
+$\mathbf{data}$ schema is a \lc{declare}, and the recursor's type and $\iota$-rule are computed from the
+constructors, so these functions type check and evaluate with no new interpreter code.
+
+\begin{center}
+\textcolor{red}{\textbf{TODO: tidy up this section.}}
+\end{center}
+
+% ===========================================================================
+\newpage
+\section{A type checker with inductive types}\label{sec:indchecker}
+The type-checker runs in two phases. The first phase reads the declarations.
+The second phase checks the terms. Neither phase runs the program.
+
+\textbf{The input.} A type is a named inductive type, or a function from one type to another. In code, two
+dataclasses.
+\begin{code}
+@dataclass
+class Ind:   name: str              # a declared type:   Ind("Nat"),  Ind("ListNat")
+@dataclass
+class Arrow: dom: Type; cod: Type    # a function type:   Arrow(Ind("Nat"), Ind("Nat"))  is  Nat -> Nat
+\end{code}
+A type is declared by its constructors. Each constructor is recorded as a pair: its name, and its argument
+types. A constructor's argument types are the $A_1, \ldots, A_k$ to the left of the final $T$ in
+$c : A_1 \to \cdots \to A_k \to T$.
+\begin{code}
+("zero", [])                # zero : Nat           -- no arguments,  so  []
+("succ", [Ind("Nat")])      # succ : Nat -> Nat    -- one argument, of type Nat
+
+# a declaration is the list of a type's constructors.  the checker is handed
+# one table of them, keyed by type name:
+declarations["Nat"]     = [("zero", []), ("succ", [Ind("Nat")])]
+declarations["ListNat"] = [("nil",  []), ("cons", [Ind("Nat"), Ind("ListNat")])]
+\end{code}
+
+\textbf{The first phase} turns each declaration into the rules a hand-written language would ship with.
+
+\textbf{The second phase} checks a term against those rules. It is section~\ref{sec:typed}'s \lc{infer}, the
+same structural recursion over the term --- variable, application, and abstraction exactly as before ---
+with one new branch per new term form.
+\begin{code}
+def constructor_args(T, c):                 # the declared argument types of c
+    for name, arg_types in declarations[T]:
+        if name == c: return arg_types
+    raise IllTyped(f"{c} is not a constructor of {T}")
+
+def recursor_method(arg_types, T, C):
+    # c : A1 -> ... -> Ak -> T  forces the method to take an extra C after every
+    # RECURSIVE argument (one whose type is T itself).  This IS the recipe above.
+    slots = []
+    for A in arg_types:
+        slots.append(A)
+        if A == Ind(T):                     # recursive arg -> also hand over its result
+            slots.append(C)
+    return arrow(*slots, C)                  # right-nested Arrow(slots[0], ... , C)
+
+def infer(gamma, term):
+    ...                                     # VARIABLE, APPLICATION, ABSTRACTION: as before
+
+    # INTRODUCTION (c a1 ... ak): a constructor builds a value of its own type.
+    if isinstance(term, Constructor):
+        arg_types = constructor_args(term.type_name, term.name)
+        if len(term.arguments) != len(arg_types):
+            raise IllTyped(f"{term.name}: wrong number of arguments")
+        for a, A in zip(term.arguments, arg_types):
+            if infer(gamma, a) != A:
+                raise IllTyped(f"{term.name}: argument of the wrong type")
+        return Ind(term.type_name)
+
+    # ELIMINATION (rec_T m1 ... mn t): the recursor consumes one such value.
+    if isinstance(term, Recursor):
+        constructors = declarations[term.type_name]
+        if len(term.methods) != len(constructors):
+            raise IllTyped("recursor: need one method per constructor")
+        for method, (cname, arg_types) in zip(term.methods, constructors):
+            want = recursor_method(arg_types, term.type_name, term.motive)
+            if infer(gamma, method) != want:
+                raise IllTyped(f"method for {cname}: wrong type")
+        if infer(gamma, term.target) != Ind(term.type_name):
+            raise IllTyped("recursor: target is not of the eliminated type")
+        return term.motive
+\end{code}
+The build branch looks the constructor up in the first phase's table and checks each argument against its
+declared type. The use branch rebuilds each method's type by the recipe, checks the methods and the target,
+and returns the motive.
+
+And the checker never runs the term. It read the declarations, and now it reads the term. It fires no
+$\iota$-rule, not even on a recursor. That was the running of the last section, a separate verb. Reading
+decides the type. Running produces the value. Keeping the two apart is why the checker always halts, here as
+in section~\ref{sec:typed}.
+
+\begin{center}
+\textcolor{red}{\textbf{TODO: make sure you understand this.}}
+\end{center}
+
+% ===========================================================================
+\newpage
+\section{Predicate calculus}\label{sec:predcalc}
+
+Suppose our universe $U$ consists of animals (cats and dogs), some of which are asleep.
+A \textbf{predicate} on $U$ is a property an element may or may not have. The functions
+\lc{cat} and \lc{asleep}, each taking an animal and returning true or false, are
+predicates. We may also think of a predicate as a subset of $U$, the set of elements of
+$U$ which evaluate to true.
+
+\medskip
+\noindent Recall the universal and existential quantifiers, where $x$ is an animal.
+\begin{itemize}[leftmargin=1.4em]
+\item ``Every cat is asleep'' is the entailment $\lc{cat} \vdash \lc{asleep}$, that is
+  $\{\text{cats}\} \subseteq \{\text{sleeping animals}\}$.
+\item ``Some cat is asleep'' $= \exists x.\,(\lc{cat}(x) \wedge \lc{asleep}(x))$, true iff
+  $\{\text{sleeping cats}\} \neq \varnothing$.
+\end{itemize}
+It looks like we have to inspect the individual elements of $U$, but we do not. Each
+quantifier collapses a predicate $P$ on a domain $U$ to a single truth value, and in set
+terms the two definitions are immediate:
+\[
+  \forall x.\,P(x) \text{ is true} \iff P = U,
+  \qquad
+  \exists x.\,P(x) \text{ is true} \iff P \neq \varnothing.
+\]
+
+\subsection{The trick}
+These two collapses are adjoints, by the same mechanism as the adjoints of section~\ref{sec:propcalc}. Let
+$\lc 1 = \{\bullet\}$ be a one-point domain, so $\Sub(\lc 1) = \{\bot, \top\}$ is a bare
+truth value. The unique map $\pi : U \to \lc 1$ acts on predicates by preimage,
+\[
+  \pi^{*} : \Sub(\lc 1) \to \Sub(U), \qquad
+  \pi^{*}(\top) = U, \quad \pi^{*}(\bot) = \varnothing,
+\]
+Against this
+$\pi^{*}$ the quantifiers are the two best one-sided fits:
+\[
+  \forall(P) = \text{the greatest } q \text{ with } \pi^{*}(q) \subseteq P,
+  \qquad
+  \exists(P) = \text{the least } q \text{ with } P \subseteq \pi^{*}(q).
+\]
+Since $\pi^{*}(\top) = U$ and $\pi^{*}(\bot) = \varnothing$, these return the set
+definitions above.
+
+\subsection{Adjoints}
+The defining phrases ``greatest $q$ with $\pi^{*}(q) \subseteq P$'' and ``least $q$ with
+$P \subseteq \pi^{*}(q)$'' say that $\exists$ is the left adjoint and $\forall$ the right
+adjoint of $\pi^{*}$. We shall show that
+\[
+  \operatorname{Hom}\big(\exists(P),\, S\big) \;\cong\; \operatorname{Hom}\big(P,\, \pi^{*}(S)\big),
+  \qquad
+  \operatorname{Hom}\big(\pi^{*}(S),\, P\big) \;\cong\; \operatorname{Hom}\big(S,\, \forall(P)\big).
+\]
+The left-hand hom-sets live in $\Sub(\lc 1)$, the right-hand ones in $\Sub(U)$. Every
+hom-set again has at most one element, so each isomorphism is just a biconditional of
+inclusions:
+\[
+  \exists(P) \le S \iff P \subseteq \pi^{*}(S),
+  \qquad
+  \pi^{*}(S) \subseteq P \iff S \le \forall(P).
+\]
+Each $S$ is either $\bot$ or $\top$, so there are only four cases.
+You can check these by hand yourself.
+
+\subsection{Visualization}
+We can visualize propositional calculus as unions and intersections of sets. We can do the same thing with predicate calculus, with one small addition. The existential quantifier $\exists$ takes a set, and if it contains at least one element, expands it to the whole set $U$. The universal quantifier $\forall$ takes a set, and shrinks it to nothing if its complement contains at least one element. After doing this we are back to regular propositional calculus, testing whether the intersection of the assumptions is contained within the goal.
+
+% ===========================================================================
+\section{Derivations}
+There are four additional derivation rules for predicate calculus, on top of the four we already know from propositional logic.
+
+\subsubsection{Universal elimination}
+Elimination instantiates at any term $t$ and places no condition on $\Gamma$.
+\[
+  \infrule{\Gamma \;\vdash\; \forall x.\,P(x)}{\Gamma \;\vdash\; P(t)}
+\]
+Recall that we are always testing $\bigcap \Gamma \subseteq \text{goal}$. The visualization from the previous section does the work: $\forall(P)$ is $P$ cut down to $\varnothing$ unless $P$ already fills $U$, so the shrunk set always sits inside the original, $\forall(P) \subseteq P$. Hence the premise $\bigcap \Gamma \subseteq \forall(P)$ gives $\bigcap \Gamma \subseteq P$ for free.
+
+In terms of adjoints we can think of this as the statement that $\pi^{*}(\Gamma) \subseteq P$ exactly when $\Gamma \subseteq \forall(P)$.
+
+\subsubsection{Existential introduction}
+Introduction witnesses at a term $t$ and places no condition on $\Gamma$.
+\[
+  \infrule{\Gamma \;\vdash\; P(t)}{\Gamma \;\vdash\; \exists x.\,P(x)}
+\]
+Expanding is the move dual to shrinking: $\exists(P)$ blows $P$ up to all of $U$ the moment $P$ is nonempty, so the original always sits inside its expansion, $P \subseteq \exists(P)$. A witness puts the assumptions inside $P$, and the expansion only grows it, so the premise $\bigcap \Gamma \subseteq P(t)$ gives the goal $\bigcap \Gamma \subseteq \exists x.\,P(x)$ for free.
+
+In terms of adjoints, setting $S = \exists(P)$ in $\exists(P) \le S \iff P \subseteq \pi^{*}(S)$ gives $P \subseteq \pi^{*}\exists(P)$: the set $P$ sits inside its own expansion.
+
+\subsubsection{Universal introduction}
+Introduction quantifies a fresh $x$, so $\Gamma$ must not mention it and is closed.
+\[
+  \infrule{\Gamma \;\vdash\; P(x) \quad (x \notin \Gamma)}{\Gamma \;\vdash\; \forall x.\,P(x)}
+\]
+Because $x$ is fresh, $\Gamma$ does not mention it, so $\bigcap \Gamma$ is a fixed closed set, $\varnothing$ or $U$. The premise $\bigcap \Gamma \subseteq P$ then holds at a generic point and cannot depend on which one, so it holds uniformly --- and that is exactly $\bigcap \Gamma \subseteq \forall(P)$, the shrunk predicate. Introduction is the step that earns the shrink; the freshness condition is what makes it legitimate, since if $\Gamma$ mentioned $x$ we could not pass from one generic point to all of them.
+
+In terms of adjoints we can think of this as the same statement that $\pi^{*}(\Gamma) \subseteq P$ exactly when $\Gamma \subseteq \forall(P)$, now the direction that builds the quantifier rather than using it.
+
+\subsubsection{Existential elimination}
+Elimination quantifies a fresh $x$: assume $P(x)$ and derive a conclusion $C$ not mentioning $x$, so $\Gamma$ and $C$ must not mention $x$ and $\Gamma$ is closed.
+\[
+  \infrule{\Gamma \;\vdash\; \exists x.\,P(x) \quad \Gamma,\, P(x) \;\vdash\; C \quad (x \notin \Gamma,\, C)}{\Gamma \;\vdash\; C}
+\]
+The second premise says $P \subseteq \pi^{*}(C)$ --- wherever $P$ holds, $C$ holds --- which by the adjunction below is the same as $\exists(P) \subseteq C$. The first premise says $\bigcap \Gamma \subseteq \exists(P)$. Chaining the two, $\bigcap \Gamma \subseteq \exists(P) \subseteq C$. Freshness is essential: $C$ must not mention $x$, or the anonymous witness could not stand in for it.
+
+In terms of adjoints we can think of this as the statement that $\exists(P) \subseteq C$ exactly when $P \subseteq \pi^{*}(C)$.
+
+% ===========================================================================
+\newpage
+\section{Undecidability}
+It is much harder to write a theorem prover for predicate logic than for propositional logic, and we do not write one here. The propositional prover halted for one reason. Attach to each sequent $\Gamma \vdash G$ a single number, its \emph{weight},
+\[
+  W(\Gamma \vdash G) \;=\; w(G) + \sum_{\varphi \in \Gamma} w(\varphi),
+\]
+the weight of the goal plus the weights of all the assumptions. Every propositional rule lowers $W$. The implication rule even grows the context --- $\Gamma \vdash A \to B$ becomes $\Gamma, A \vdash B$ --- and still lowers it. The goal drops from weight $w(B) + 2\,w(A) + 1$ to $w(B)$, a loss of $2\,w(A)+1$, while the context gains only $w(A)$. The net fall is $w(A)+1$. A natural number cannot fall forever, so the search is finite.
+
+\paragraph{The naive weight.} The obvious thing to try is to give each quantifier a fixed weight, extending the count of connectives: one unit for the binder on top of its body. Let $\forall x.\,P$ weigh $w(P) + n$ and let $\exists x.\,P$ weigh $w(P) + m$, for any fixed $n, m \ge 1$. This is a guess. We follow it and watch where it breaks. Substituting a term for the bound variable changes no weight, so $P(t)$ weighs exactly what $P(x)$ weighs. Call that number $w_P$. Three of the four new rules lower $W$, just as the propositional rules did. $\forall$-introduction and $\exists$-introduction shrink the goal, by $n$ and by $m$. $\exists$-elimination swaps its assumption $\exists x.\,P$ for a fresh $P(x)$ and sheds $m$.
+
+The fourth rule does not. Universal elimination takes an assumption $\forall x.\,P(x)$ and instantiates it at a term $t$, adding $P(t)$. It must \emph{keep} $\forall x.\,P(x)$, because the proof may need another instance at another term. This is the heart of the problem. So the context gains $P(t)$ and loses nothing:
+\[
+  \Delta W \;=\; +\,w_P \;\ge\; +1 \;>\; 0.
+\]
+Take $P(x) = \lc{asleep}(x)$, an atom of weight $1$, and set $n = m = 1$. The assumption $\forall y.\,\lc{asleep}(y)$ weighs $2$. Instantiating at Tom adds $\lc{asleep}(\text{Tom})$ and lifts the context weight to $3$. At Rex it reaches $4$, at Fido $5$. Under this weight the context only grows heavier, and nothing in the weight bounds how far. Set this beside the heaviest propositional step, $(c \wedge d) \to b$ of weight $8$ rewritten as the curried $c \to (d \to b)$ of weight $7$. There the rewrite \emph{consumes} the conjunction, and the weight falls. Universal elimination consumes nothing.
+
+This is where the naive weight breaks. Every other rule removes the connective it acts on, and removal is what pays for the fall. A universal cannot be removed. It is a reusable licence, good at Tom and at Rex and at $f(\text{Rex})$ and at every term the language can build, and completeness forbids discarding it after a single use. Production without consumption is an increase, and the increment $w_P$ does not mention $n$ or $m$, so no choice of those constants saves the attempt.
+
+\paragraph{What this shows.} You cannot define a weight on predicate expressions such that the derivation rules all decrease it. The calculation above does not prove this. It breaks one naive weight. The full claim is the contrapositive of a theorem. A weight that fell on every rule would confine the search to the subtree of weight-decreasing moves, and a falling natural number must exhaust that subtree, exactly as in the propositional case. That would decide validity. Validity is not decidable. Predicate logic is \textbf{undecidable} (Church and Turing, 1936). So you cannot simply explore the subtree reachable only by decreasing the weight. You have to potentially explore the whole space. A problem is \emph{decidable} when some algorithm, given any input, is guaranteed to halt and return the correct yes-or-no answer. Validity in predicate logic is not of this kind. No algorithm can, for every formula, halt and correctly report whether it is valid. The best attainable is \emph{semi-decidability}: proofs can be enumerated, so if a formula is valid the search eventually finds one and stops with ``yes'', but if it is not valid the search may run forever, never entitled to answer ``no''.
+
+\begin{center}
+\textcolor{red}{\textbf{TODO: tidy up this section.}}
+\end{center}
+
+% ===========================================================================
+\newpage
+\section{Dependent types}\label{sec:deptypes}
 
 A plain function type $P \to Q$ has a fixed codomain: whatever you feed in, the result
 type is the same $Q$. A \textbf{dependent function type} lets the result type
@@ -176,30 +1633,76 @@ type is the same $Q$. A \textbf{dependent function type} lets the result type
 \[
   \textstyle\prod_{x : A} B(x), \qquad\text{in Lean: } \lc{(x : A) → B x},
 \]
-read ``for every $x : A$, an element of $B(x)$.'' Here $B : A \to \mathrm{Type}$ is a
-\emph{family} of types indexed by values of $A$. Apply such a function to $a : A$ and
-you get a term of type $B(a)$ --- a type that depends on which $a$ you chose.
+read ``for every $x : A$, a term of $B(x)$.'' Here $\mathrm{Type}$ is the universe
+whose inhabitants are themselves types. $\mathbb N$, lists, and ordinary data all
+live in it, and section~\ref{sec:universes} makes the idea precise. So $B : A \to
+\mathrm{Type}$ is a \emph{family} of types indexed by values of $A$: it hands each
+value $a : A$ a type $B(a)$. Apply such a function to $a : A$ and you get a term of
+type $B(a)$, a type that depends on which $a$ you chose.
 
-Two specialisations recover what we already had, and two give us the quantifiers.
+\paragraph{Term, not element.} Say a \emph{term} of $B(a)$, never an \emph{element}. ``Element'' is the
+set word, and $a : B(a)$ is not a membership tested of something that already exists --- it is a
+\emph{judgment}, the way $a$ comes to be at all (section~\ref{sec:introelim}). We keep to ``term''
+throughout, deliberately, because by now we have learned the hard way that a type is not a set.
 
-\begin{itemize}[leftmargin=1.4em]
-\item If $B(x)$ is the constant family $Q$, then $\prod_{x:A} B(x)$ is just $A \to Q$.
-  \emph{Ordinary functions are the non-dependent case.}
-\item If $A$ is a proposition and $B(x)$ is a proposition for each $x$, then
-  $\prod_{x:A} B(x)$ \emph{is} the proposition $\forall x\,.\,B(x)$. A proof of
-  ``for all $x$, $B(x)$'' is a function taking any $x$ to a proof of $B(x)$.
-\end{itemize}
-
-The existential is the dependent version of the pair. A \textbf{dependent pair type}
-(or $\Sigma$-type)
+The second fundamental dependent type pairs rather than maps. A \textbf{dependent
+pair type} (or $\Sigma$-type)
 \[
-  \textstyle\sum_{x : A} B(x), \qquad\text{in Lean: } \lc{(x : A) ×′ B x},
+  \textstyle\sum_{x : A} B(x)
 \]
-has terms $\langle a,\, b\rangle$ where $a : A$ \emph{and} $b : B(a)$ --- the type of
-the second component depends on the value of the first. When the components are
-propositions this is $\exists x\,.\,B(x)$: a witness $a$, packaged with a proof that
-$a$ works. (Non-dependent $B$ collapses it to the plain product $A \times B$, i.e.
-$P \wedge Q$.) The symmetry is total:
+has terms $\langle a,\, b\rangle$ where $a : A$ \emph{and} $b : B(a)$. The novelty is
+the same one as before, moved to the second slot: the \emph{type} of $b$ is computed
+from the \emph{value} $a$ in the first slot. Choose a different $a$ and $b$ must
+inhabit a different type. An ordinary pair $A \times B$ is the flat case, where $B$
+does not look at its input.
+
+Lean renders this type in two ways, and the difference between them is the whole
+point. The plain form \lc{(x : A) × B x} is a constructor called \lc{Sigma}. The
+primed form \lc{(x : A) ×′ B x} is a second constructor, \lc{PSigma}. The prime is
+the only mark separating the two, and it is not cosmetic: \lc{Sigma} and \lc{PSigma}
+differ in what the second component is allowed to be.
+
+The case that forces the choice is the one where the second component is a proof. A
+proof of $B(a)$ is, by the correspondence of section~\ref{sec:oneidea}, a \emph{term}. It is a
+term of the type $B(a)$. So $B(a)$ is then a type whose terms are proofs. Lean has a
+name for such a type, a \emph{proposition}, and keeps every proposition in its
+own universe \lc{Prop}, held apart from the universe \lc{Type} of ordinary data such
+as $\mathbb N$ or lists. That single distinction (the subject of section~\ref{sec:universes};
+here we need only that it exists) is what divides the two constructors. \lc{Sigma}
+requires \emph{both} components to live in \lc{Type}, so it cannot hold a proof.
+\lc{PSigma} allows its second component to be a \lc{Prop}, so it can. The pair that
+packages a witness with a \emph{proof} is what the existential $\exists
+x\,.\,B(x)$ asks for. It is therefore \lc{PSigma}, the primed \lc{×′}:
+\[
+  \textstyle\sum_{x : A} B(x), \qquad\text{in Lean: } \lc{(x : A) ×′ B x}.
+\]
+
+One honest caveat. This \lc{PSigma} is the \emph{informative} existential: the witness
+$a$ is really there, and can be projected back out of the pair. Lean's own \lc{∃} is a
+stricter type, \lc{Exists}. It is proof-irrelevant, it lives in \lc{Prop}, and it
+remembers only \emph{that} a witness exists. It will not hand one back. So \lc{×′} is
+the computational cousin of \lc{∃}. The slogan ``$\Sigma$ is $\exists$'' is exact for
+the informative version and deliberately lossy for the squashed one.
+
+Each of these two dependent types specialises in two ways. Hold the family constant
+and it falls back to the non-dependent world. Let the family land in propositions and
+it becomes a quantifier. The two quantifiers are the whole point, so each gets its own
+heading.
+
+\subsection{For all}
+Let every $B(x)$ be a proposition. Then the dependent function type $\prod_{x:A} B(x)$
+\emph{is} the proposition $\forall x\,.\,B(x)$. A proof of ``for all $x$, $B(x)$'' is
+precisely a function: hand it any $a : A$ and it returns a proof of $B(a)$. Hold $B$
+constant instead, so it ignores its input, and the same type is the ordinary function
+$A \to Q$. That is implication $P \to Q$, the first row of the dictionary.
+
+\subsection{There exists}
+Let every $B(x)$ be a proposition. Then the dependent pair type $\sum_{x:A} B(x)$ is
+the proposition $\exists x\,.\,B(x)$: a witness $a$, together with a proof of $B(a)$.
+That is exactly the \lc{PSigma} built above. Hold $B$ constant and the pair collapses
+to the ordinary product $A \times B$. That is conjunction $P \wedge Q$.
+
+Laid side by side, the symmetry is total:
 
 \begin{center}
 \renewcommand{\arraystretch}{1.3}
@@ -244,8 +1747,19 @@ sides be the same. So a proof of an equation is, at bottom, the witness that bot
 compute to a common normal form --- Curry--Howard's ``computation'' clause doing visible
 work.
 
+\paragraph{Using an equation is substitution.} \lc{refl} is the \emph{introduction} rule. The
+\emph{elimination} rule answers the harder question --- what it \emph{means} for \lc a and \lc b to be
+equal. It is Leibniz's: equals may be substituted for equals. From a proof of \lc{a = b} you may
+replace \lc a by \lc b in \emph{any} statement, and that interchangeability is exactly what equality
+\emph{is} --- the indiscernibility of identicals. That substitution is the recursor \lc{Eq.rec}, the
+$J$ rule, and it is precisely what \lc{rw} performs: every \lc{rw}, and every \lc{calc} step, in this
+note is this one rule firing. So \lc{Eq} is one more inductive type of the familiar shape ---
+\emph{build} it with \lc{refl}, \emph{use} it by substituting --- and its two faces coincide: \lc a and
+\lc b joined by a construction (\lc{refl}), and \lc a and \lc b interchangeable everywhere (Leibniz).
+
 % ===========================================================================
-\section{Induction is a dependent function}
+\newpage
+\section{Induction is a dependent function}\label{sec:induction}
 
 This reframing pays off immediately. Consider proving $\forall n,\; 0 + n = n$ in Lean.
 First, a telling asymmetry. The \emph{mirror} statement \lc{n + 0 = n} is true
@@ -263,6 +1777,18 @@ theorem zero_add (n : Nat) : 0 + n = n := by
   | zero       => rfl
   | succ k ih  => rw [Nat.add_succ, ih]
 \end{lean}
+The two cases are the two \emph{holes} the recursor opens. A \lc{Nat} has two constructors
+(section~\ref{sec:fourtypes}), so the proof \emph{branches} --- just as De Morgan did in
+section~\ref{sec:em}. Their goals are
+\[ {\vdash}\ 0 + 0 = 0 \qquad\text{and}\qquad
+   k : \lc{Nat},\ ih : 0 + k = k\ \ {\vdash}\ \ 0 + (k+1) = k+1. \]
+The base hole closes by computation, \lc{rfl}. The step hole is a two-link equality chain: the first
+\lc{rw} turns $0 + (k+1)$ into $(0 + k)+1$, and the second, by the hypothesis $ih$, turns $0 + k$ into
+$k$, reaching $k+1 = k+1$. That $ih$ is a proof the recursor hands you --- a proof passed as an
+argument. The whole thing is core Lean, no imports, and the kernel accepts it. Point at these five
+lines: a proposition is the type, the proof is the term, the cases are its holes, and a machine checks
+the finished tree. That is a proof in Lean.
+
 What \emph{is} that \lc{induction} tactic? It is function application. The natural
 numbers' recursor has the dependent type
 \begin{lean}
@@ -281,7 +1807,8 @@ construct; the only difference is whether the return type is a \lc{Prop} or ordi
 data.
 
 % ===========================================================================
-\section{Prop, Type, and the universe tower}
+\newpage
+\section{Prop, Type, and the universe tower}\label{sec:universes}
 
 If types contain terms, and types are themselves things, then types need types.
 $\mathbb N : \mathrm{Type}$. But $\mathrm{Type} : \mathrm{Type}$ reopens Russell's
@@ -296,6 +1823,18 @@ definitionally equal. Mathematically this says what we always assumed: we care
 \emph{that} a statement is proved, never \emph{which} proof we used. Computationally it
 lets the kernel erase proofs entirely when it compiles code.
 
+\paragraph{Which universe, and why two.} The whole difference between the two universes is one
+question: does \emph{which} term matter? In \lc{Type} it does --- \lc{0} and \lc{1} are different
+data, and a function may tell them apart. In \lc{Prop} it must not. That is proof irrelevance read
+from the other side --- a proof may never leak into the answer it justifies, so the system forbids
+telling the proofs of a proposition apart. Terms you may inspect live in \lc{Type}. Terms you may not
+live in \lc{Prop}. To place a given $A$, ask that question --- or ask Lean, which infers it.
+
+And one fact about the tower, said plainly. A proposition \emph{is} a type --- its terms are its
+proofs --- so the type of all propositions is itself a type: $\lc{Prop} : \lc{Type}$. The universe of
+logic sits as a single term inside the bottom universe of data. From \lc{Type}'s vantage, logic is one
+more piece of data.
+
 Assemble the pieces and you have the system under Lean:
 \begin{quote}
 dependent functions ($\prod$) \;$+$\; inductive types (data, connectives,
@@ -308,30 +1847,166 @@ term and ask the kernel to confirm its type. ``Machine-checked'' means exactly t
 kernel re-ran the type-check.
 
 % ===========================================================================
-\section{Where the classical axioms re-enter}\label{sec:classical}
-
-The correspondence is with \emph{intuitionistic} logic. The type structure gives you
-implication, conjunction, disjunction, the quantifiers --- but it does \emph{not} hand
-you the law of excluded middle $P \vee \neg P$ for free. To inhabit $P + (P \to \bot)$
-in general you would need, uniformly in $P$, either a proof or a refutation, and no
-such program exists. Classical reasoning is therefore added as an \emph{axiom}, not
-derived.
-
-This is the deep reason the \lc{\#print axioms} report in \texttt{intro-to-lean.pdf}
-reads
+\newpage
+\section{A dependent type checker}\label{sec:depchecker}
+The checker of section~\ref{sec:typed}, and the inductive-type checker that came after it, shared one
+discipline: they \emph{read} the term and never \emph{ran} it, because type equality was syntactic. An
+arrow equals an arrow when its domain and codomain match, letter for letter. Dependent types end that. A
+type may now hold a \emph{value} --- $\lc{Vec}\,A\,n$, $\lc{Eq}\,A\,a\,b$, a motive $C\,n$ --- so to
+decide whether two \emph{types} are equal you must decide whether the \emph{terms} inside them are equal.
+One line of the checker changes, and it is the whole of what makes it dependent.
 \begin{center}
-\lc{[propext, Classical.choice, Quot.sound]}.
+\emph{type equality} \;=\; \emph{definitional equality} \;=\; \emph{normalise both sides and compare.}
 \end{center}
-Those three --- propositional
-extensionality, choice (which in Lean entails excluded middle, by a theorem of
-Diaconescu), and the soundness of quotients --- are precisely the places where ordinary
-classical mathematics steps \emph{outside} the bare Curry--Howard kernel. Everything
-else in a Lean proof is constructive content: programs, checked by the kernel. The
-axioms are the short, audited list of things taken on faith --- and the point of the
-whole apparatus is that the list is short, explicit, and the same for every theorem in
-the repository.
+This is the \lc{rfl} decision procedure, now run on types.
+
+\paragraph{The payoff, first.} With that one change the checker accepts \lc{refl} exactly when the two
+sides compute to the same value.
+\[ \lc{refl} : (\lc{add}\;2\;2 = 4) \ \ \text{accepted}, \qquad\qquad
+   \lc{refl} : (\lc{add}\;2\;2 = 5) \ \ \text{rejected}. \]
+Accepting the first forced the checker to reduce $2+2$ to $4$. A simply-typed checker cannot: it would
+need the two sides identical on the page.
+
+\paragraph{Two changes to the code.} Everything else is section~\ref{sec:typed}'s \lc{infer}, carried
+over. First, types and terms become one syntax: a $\Pi$ is a term, \lc{Type} is a term. Second, checking
+is \emph{bidirectional} --- \lc{check} pushes a known type inward, \lc{infer} synthesises one outward ---
+and the join between the two is the one new idea.
+\begin{code}
+def check(ctx, env, term, want):
+    if isinstance(term, Lam):                 # λ is the only CHECKED form: want must be a Π
+        v = fresh(ctx)                        # a fresh variable, to go under the binder
+        check(ctx + [(term.x, want.dom)], {**env, term.x: v}, term.body, inst(want.clo, v))
+        return
+    got = infer(ctx, env, term)
+    if not convertible(len(ctx), got, want):  # <-- THE line.  not  got == want
+        raise IllTyped("type mismatch")
+
+def infer(ctx, env, term):
+    ...                                       # Var, Type, Nat, Zero, Succ, Eq, Refl: as before
+    if isinstance(term, App):                 # f a
+        ft = infer(ctx, env, term.f)          # ft must be a Π
+        check(ctx, env, term.a, ft.dom)
+        return inst(ft.clo, ev(env, term.a))  # return type is cod[a] -- the value a enters the type
+\end{code}
+Read the two moves. In \lc{check}, the equality test is \lc{convertible}, not \lc{==}: it normalises
+\lc{got} and \lc{want} and compares the results, where \lc{==} would only see the surface. In \lc{infer}
+for an application, the result type is $\lc{cod}[a]$ --- the argument is substituted into the codomain,
+because in $\Pi(x{:}A),\,B$ the type $B$ may mention $x$. That substitution is the exact point where a
+value enters a type.
+
+\paragraph{Conversion by normalisation.} \lc{convertible} is the engine, and it reuses the evaluator of
+System~T (section~\ref{sec:systemt}). It runs both terms to values, reads them back to normal-form syntax
+--- naming each bound variable by its depth, so renaming is invisible --- and compares the two trees.
+\begin{code}
+def convertible(level, u, v):
+    return quote(level, u) == quote(level, v)     # normalise both, then compare
+\end{code}
+Because every well-typed term strongly normalises (section~\ref{sec:typed}), this always halts. So
+conversion, and therefore type checking, is decidable --- and that halting is the same fact that lets
+\lc{rfl} ever finish.
+
+\paragraph{What this is, and is not.} The companion file \texttt{deptypes.py} is this checker, running:
+dependent functions $\Pi$, a universe, $\mathbb N$ with its dependent recursor, and \lc{Eq} with
+\lc{refl}, in about the length of \texttt{systemt\_ind.py}. It is \emph{not} the Lean kernel. It takes the
+toy $\lc{Type} : \lc{Type}$, inconsistent by Girard --- the honest fix is the universe hierarchy of
+section~\ref{sec:universes}. It omits the general inductive scheme, proof irrelevance, and quotients. None
+of those change the idea. The idea is the one line: to check a dependent type, run it.
+
+\medskip
+\begin{center}
+\setlength{\fboxsep}{11pt}%
+\colorbox{bgyellow}{%
+\begin{minipage}{0.9\textwidth}
+\textbf{A proof checker for predicate logic.}\; Read through Curry--Howard, the simply-typed checker of
+section~\ref{sec:typed} was a proof checker for \emph{propositional} logic. This one is a proof checker for
+\emph{predicate} logic. $\Pi$ is $\forall$, $\Sigma$ is $\exists$, and the identity type is $=$, so
+\lc{refl} : \lc{add}\,2\,2 = 4 is not a toy: it is a machine-checked proof of a statement of arithmetic.
+A few hundred lines decide a fragment of first-order number theory, each proof a term the checker re-runs.
+\end{minipage}}
+\end{center}
+\medskip
 
 % ===========================================================================
+\newpage
+\section{A dependent type checker with inductive types}\label{sec:fullchecker}
+We built the two halves apart. The checker with inductive types (section~\ref{sec:indchecker}) declared any
+type and derived its recursor, but that recursor was \emph{non-dependent}: its methods landed in a fixed
+result type, so it gave iteration --- the reading for data. The dependent checker
+(section~\ref{sec:depchecker}) handled $\Pi$ and conversion, but knew $\mathbb N$ and \lc{Eq} only by hand.
+Put the two together and the recursor becomes \emph{induction}.
+
+\textbf{The one change.} The eliminator's motive stops being a fixed type $C$ and becomes a family
+$C : T \to \lc{Type}$, varying with the term. Read $C$ as a predicate, and the eliminator is a proof of
+$\forall t,\ C\,t$. The method for a constructor $c : (x_1{:}A_1)\cdots(x_k{:}A_k) \to T$ must now land in
+$C\,(c\,x_1\cdots x_k)$, and after each \emph{recursive} argument it is handed the \emph{inductive
+hypothesis} --- $C$ already proved there. The toy builds that method type from the constructor list.
+\begin{code}
+def method_type(specs, tyname, cname, motive):   # the DEPENDENT method type for constructor c
+    # Π(x_i : S_i) [Π(ih_i : C x_i)]? ...  ->  C (c x_0 … x_{k-1})
+    xs = [f"x{i}" for i in range(len(specs))]
+    t  = App(motive, Con(tyname, cname, tuple(Var(x) for x in xs)))   # conclusion:  C (c x…)
+    for i in reversed(range(len(specs))):
+        if specs[i] is REC:
+            t = Pi(f"ih{i}", App(motive, Var(xs[i])), t)              # the induction hypothesis  C x_i
+        S = Ind(tyname) if specs[i] is REC else specs[i]
+        t = Pi(xs[i], S, t)
+    return t
+\end{code}
+This is section~\ref{sec:indchecker}'s non-dependent recipe --- ``replace the final $T$ with $C$, insert a
+$C$ after each recursive $T$'' --- with one word changed. The inserted $C$ is now $C$ \emph{applied to the
+argument}, $C\,x_i$ rather than a bare $C$, and the conclusion is $C\,(c\,\vec x)$ rather than a bare $C$.
+Dependence is exactly the appearance of the argument inside the type. Checking a method against this type,
+and firing the $\iota$-rule, are unchanged from before.
+
+\textbf{The capstone.} Declare $\mathbb N$, let the scheme hand you its induction principle, and prove the
+law computation alone cannot reach. The motive is $C\,n := (0 + n = n)$.
+\begin{itemize}[leftmargin=1.4em]
+\item \emph{Base.} $C\,0$ is $0 + 0 = 0$. And $0 + 0 \rightsquigarrow 0$, so \lc{refl} settles it.
+\item \emph{Step.} Given $\lc{ih} : 0 + k = k$, prove $0 + (\lc{succ}\,k) = \lc{succ}\,k$. Now
+  $0 + (\lc{succ}\,k) \rightsquigarrow \lc{succ}\,(0 + k)$, so the goal is $\lc{succ}\,(0+k) = \lc{succ}\,k$,
+  and \lc{J} --- the eliminator of \lc{Eq} --- rewrites it along \lc{ih}.
+\end{itemize}
+The declared $\mathbb N$'s dependent eliminator assembles base and step into a proof of
+$\Pi(n{:}\mathbb N),\ 0 + n = n$. The companion \texttt{deptypes\_ind.py} runs exactly this, and checks
+what it should \emph{not} prove: it rejects the same law offered without induction (a bare \lc{refl}, which
+is stuck on the variable $n$ --- the \lc{rfl} section again), and rejects $2 + 2 = 5$. Its verdicts were
+confirmed against Lean, case for case.
+
+\medskip
+\begin{center}
+\setlength{\fboxsep}{11pt}%
+\colorbox{bgyellow}{%
+\begin{minipage}{0.9\textwidth}
+\textbf{Where the trust bottoms out.}\; This is the core of Lean's kernel in miniature: dependent
+functions, a universe, and inductive types with dependent eliminators. What it decides it decides
+honestly --- but its \emph{consistency} is a deeper fact it cannot supply about itself. A type theory is
+consistent when $\bot$ has no closed inhabitant, and that follows from \textbf{strong normalisation}: every
+term reduces to a normal form, and $\bot$, an inductive type with \emph{no} constructors, has no normal form
+to reduce to. Strong normalisation is a genuine theorem --- Girard's method, section~\ref{sec:typed} --- but
+by G\"odel it can be proved only in a metatheory \emph{stronger} than the one it certifies. No system this
+expressive proves its own consistency. The hand-waving is therefore irreducible, guaranteed by G\"odel, not
+left out of laziness --- and the most a foundation can do is make it \emph{small and named}. This toy even
+marks the landmines: it takes $\lc{Type} : \lc{Type}$, which Girard's paradox makes inconsistent, and it
+trusts strict positivity. The real kernel stratifies the universes and checks positivity for exactly this
+reason --- to keep strong normalisation, and with it consistency. Trust rests there: on strong
+normalisation, a short list of axioms, and a small kernel. Knowing precisely where it rests is the most any
+foundation offers.
+\end{minipage}}
+\end{center}
+\medskip
+
+\paragraph{What the proof costs.} We state strong normalisation; we do not prove it, and the \emph{cost} of
+a proof is the real content. For System~T the cost is exact: normalisation is provable by transfinite
+induction up to the ordinal $\varepsilon_0$, the proof-theoretic strength of Peano arithmetic. This is no
+accident. G\"odel built System~T for precisely this, the \emph{Dialectica} interpretation of 1958, as a
+consistency proof of arithmetic --- so System~T's totality sits a hair beyond \textsc{pa}. Anything a
+little stronger than Peano arithmetic proves it, and (by Gentzen) Peano arithmetic itself cannot. For CIC
+the cost is far higher: its strong normalisation needs a set theory with \emph{inaccessible cardinals},
+roughly one per universe level. CIC proves System~T's normalisation without effort, and cannot prove its
+own. Each system's consistency is certified one rung up a tower that, by G\"odel, has no top.
+
+% ===========================================================================
+\newpage
 \section*{Further reading}
 \addcontentsline{toc}{section}{Further reading}
 
@@ -346,11 +2021,4 @@ the repository.
 \item \emph{The HoTT Book} (2013) --- where ``equality is an inductive type'' is taken
   entirely seriously.
 \end{itemize}
-
-\begin{thebibliography}{9}
-\bibitem{howard} W.~A.~Howard. The formulae-as-types notion of construction. In
-  \emph{To H.~B.~Curry: Essays on Combinatory Logic, Lambda Calculus and Formalism},
-  pp.~479--490. Academic Press, 1980.
-\end{thebibliography}
-
 \end{document}
