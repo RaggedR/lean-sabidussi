@@ -1,0 +1,151 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amssymb,amsmath}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, fit, backgrounds}
+\usepackage{microtype}
+\usepackage{parskip}
+
+\definecolor{trusted}{RGB}{255,236,160}
+\definecolor{bggray}{RGB}{244,244,244}
+\definecolor{edge}{RGB}{90,90,90}
+\definecolor{bgyellow}{RGB}{255,249,196}
+
+\newcommand{\lc}[1]{\texttt{\small #1}}
+
+\title{\textbf{The Lean System}}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+\vspace{-3.5em}
+
+\begin{center}
+\setlength{\fboxsep}{11pt}%
+\colorbox{bgyellow}{%
+\begin{minipage}{0.92\textwidth}
+You write something in Lean. Two different things happen to it. One checks whether it is a valid proof.
+The other turns it into a program that runs. So Lean is not one thing. It is a short pipeline of
+several, and only a small core of it has to be trusted. This note lays out the parts: what each one
+does, which are \emph{boxes} and which are only \emph{jobs}, and which few you actually have to believe.
+\end{minipage}}
+\end{center}
+
+\section*{Pipeline}
+Figure~\ref{fig:pipe} is the whole system on one page. Text is parsed into a syntax tree, elaborated
+into one fully explicit core term, and then sent two ways. To the \textbf{kernel}, to be checked. Or to
+the \textbf{compiler}, to be run. Everything below names a piece of that picture.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[
+  node distance=8mm and 20mm,
+  data/.style={draw=edge, rounded corners=1pt, fill=white, align=center, inner sep=6pt, font=\small},
+  proc/.style={draw=edge, rounded corners=6pt, fill=bggray, align=center, inner sep=6pt, font=\small\itshape},
+  trust/.style={draw=edge, rounded corners=6pt, fill=trusted, align=center, inner sep=6pt, font=\small},
+  arr/.style={-{Stealth[length=2.4mm]}, draw=edge, thick},
+  lbl/.style={font=\footnotesize, text=edge, inner sep=2pt}
+]
+\node[data] (src) {source text};
+\node[proc, below=of src] (parse) {parser};
+\node[data, below=of parse] (syn) {Syntax tree};
+\node[proc, below=of syn] (elab) {elaborator};
+\node[data, below=of elab] (expr) {\lc{Expr}\, --- explicit core term};
+\node[trust, below left=13mm and 6mm of expr] (ker) {\textbf{kernel}};
+\node[proc, below right=13mm and 6mm of expr] (comp) {compiler $+$ runtime};
+\node[data, below=10mm of ker] (proof) {accept / reject};
+\node[data, below=10mm of comp] (native) {native code};
+\node[trust, left=9mm of ker] (ax) {axioms};
+
+\draw[arr] (src) -- (parse);
+\draw[arr] (parse) -- (syn) node[lbl, midway, right] {$+$ macros, notation};
+\draw[arr] (syn) -- (elab);
+\draw[arr] (elab) -- (expr) node[lbl, midway, right] {unification $\cdot$ typeclasses $\cdot$ tactics};
+\draw[arr] (expr) -- (ker) node[lbl, midway, above left] {check};
+\draw[arr] (expr) -- (comp) node[lbl, midway, above right] {compile};
+\draw[arr] (ker) -- (proof);
+\draw[arr] (comp) -- (native);
+\draw[draw=edge, thick] (ax) -- (ker);
+
+\node[lbl, below=1mm of proof, align=center] {total $\cdot$ decidable\\ consistent};
+\node[lbl, below=1mm of native, align=center] {Turing-\\complete};
+
+\begin{scope}[on background layer]
+\node[draw=edge, dashed, rounded corners=6pt, fill=trusted!35, fit=(ker)(ax), inner sep=7pt,
+      label={[font=\footnotesize, text=edge]below:trusted base}] {};
+\end{scope}
+\end{tikzpicture}
+\caption{The Lean system. White boxes are data, grey boxes are programs that transform it. The two
+yellow boxes --- the kernel and the axioms --- are the only parts you must trust. The term leaving the
+elaborator takes two roads: checked by the kernel (for proofs) or compiled (to run).}
+\label{fig:pipe}
+\end{figure}
+
+\clearpage
+\section*{Boxes}
+Each box is a program that processes Lean.
+
+\textbf{Parser.} Text becomes a syntax tree. The grammar is extensible: macros and notation are yours to
+add, so the parser is a programmable layer, not a fixed grammar.
+
+\textbf{Elaborator.} The syntax tree becomes one fully explicit core term. This is the large, untrusted
+workhorse. It fills in the arguments you left implicit, inserts coercions, runs unification, searches
+for typeclass instances, and executes your tactics. A tactic is itself a program that builds a proof
+term.
+
+\textbf{Kernel.} The explicit term is checked against its type, and the answer is accept or reject. The
+kernel is small, total, and trusted. It re-derives the term's type from the core rules and definitional
+equality. It runs no tactics and does no inference. It is the last word.
+
+\textbf{Compiler and runtime.} The explicit term becomes native code. This is how programs run, and it
+never consults the kernel. General recursion, \lc{partial def}, \lc{unsafe}, and foreign calls all live
+here.
+
+\section*{Not boxes}
+Four things belong on the map that are not programs in the pipeline.
+
+\textbf{Core theory, and surface language.} The surface language is what you type --- tactics,
+\lc{do}-notation, your own notation. The core theory is what the kernel checks --- dependent
+$\lambda$-terms, universes, inductive types. The elaborator translates the first into the second.
+
+\textbf{Environment.} The global store of every declaration: definitions, theorems, axioms, inductive
+types. Every box reads it and writes to it.
+
+\textbf{Axioms.} \lc{propext}, \lc{Classical.choice}, \lc{Quot}. The kernel trusts these as given, so
+they sit inside the trusted base beside it. \lc{\#print axioms} reports which ones a proof leaned on.
+
+\textbf{Metaprogramming.} Lean is written in Lean. Tactics and macros are ordinary Lean programs. That
+is why the parser and elaborator are extensible: you extend them from inside the language.
+
+\section*{Jobs}
+Type checking is not a box. It is a job, done by the kernel and the elaborator both. The kernel does it
+finally and is trusted. The elaborator does it provisionally while it works. Reduction --- running a
+term to its normal form --- is the same kind of thing: a job performed inside both, not a module of its
+own. Do not look on the map for a ``type checker''. Look for the kernel and the elaborator, each type
+checking.
+
+\section*{Trusted base}
+Only two things must be believed: the kernel and the axioms. Everything else can be wrong without making
+a single theorem false. A buggy tactic cannot slip a falsehood past the kernel, because the kernel
+re-checks the term the tactic produced, from scratch, by rules that never change. This is the whole
+reason the kernel is kept small. The less code you must trust, the more an accepted proof is worth. The
+base is small enough that people have written independent kernels, in other languages, and re-checked
+the entire library through them.
+
+\section*{Two roads}
+The fork out of \lc{Expr} is the fork of the system.
+
+The kernel road is total, decidable, and consistent. Every term it checks terminates, so ``is this a
+valid proof?'' always returns, and no looping term can pose as a proof of a falsehood. This is why
+proofs mean something.
+
+The compiler road is Turing-complete. A program may loop forever, and for a program that is not a flaw
+but the point.
+
+Between the roads is one wall. The kernel refuses to unfold the general-recursion definitions the
+compiler is built to run. So a loop runs happily as a program and can never enter a proof. One system,
+total where it must be, Turing-complete where it wants to be, with a fence down the middle.
+
+\end{document}
