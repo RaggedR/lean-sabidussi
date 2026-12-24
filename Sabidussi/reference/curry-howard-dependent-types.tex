@@ -1898,25 +1898,25 @@ $\lc{Eq.rec}$ is the \emph{consumer}. It is the eliminator of the \lc{Eq} type -
 and type-checking sees it.
 
 \newpage
-Take \lc{Eq.rec} at its simplest. In ordinary mathematics equality is \emph{defined} to be an equivalence
-relation --- a relation decreed reflexive, symmetric, and transitive. Here we decree nothing of the sort. We
-posit two terms, and \emph{derive} those properties as theorems. First, an introduction rule: for every \lc a
-a term
-\[ \lc{refl} : \lc{a = a}. \]
-Second, an elimination rule. Its full form is the $J$ rule above; symmetry and transitivity need only its
-substitution fragment, which for every predicate \lc P reads
-\[ \lc{Eq.rec} : \lc{a = b} \;\to\; \lc{P a} \;\to\; \lc{P b}. \]
-Those two terms are the entire theory of equality. Reflexivity is \lc{refl} itself. Symmetry and transitivity
-are the first genuine uses of the eliminator, built by hand from nothing but these two. The only freedom is the
-choice of motive \lc P.
+Take \lc{Eq.rec} at its simplest. Normally we just \emph{define} equality to be a reflexive, symmetric,
+transitive relation --- but that is not what we are doing here. What we are doing is two things.
+\begin{enumerate}[leftmargin=1.6em]
+\item We posit the existence of a term $\lc{refl} : \lc{a = a}$, for every \lc a. That is basically an axiom.
+\item We posit the existence of a term $\lc{Eq.rec} : \lc{a = b} \to \lc{P a} \to \lc{P b}$, for every \lc P.
+That is another axiom.
+\end{enumerate}
+Those two are the entire theory of equality --- the second is the substitution fragment of the $J$ rule above,
+with the proof argument dropped --- and everything else is a theorem built from them.
 
-\paragraph{Symmetry.} We hold $\lc h : \lc{a = b}$ and want a term of $\lc{b = a}$, with only \lc{refl} and
-\lc{Eq.rec} to hand. Choose the motive $\lc{P x} := \lc{x = a}$. Then $\lc{P a}$ is $\lc{a = a}$, which
-\lc{refl} already proves, and $\lc{P b}$ is $\lc{b = a}$, exactly the goal. So feed the eliminator the equation
-\lc h and the base $\lc{refl} : \lc{P a}$:
-\[ \lc{symm} \;:=\; \lc{Eq.rec}\ \lc h\ \lc{refl} \;:\; \lc{P b}, \quad\text{that is}\quad \lc{b = a}. \]
-The proof is a single transport: \lc{refl} carried from \lc a to \lc b along \lc h. In Lean the base is written
-before the equation, and the motive is pinned by hand, so the same term reads:
+\paragraph{Symmetry.} I have a term
+\[ \lc{foo} : \lc{a = b} \]
+and I want a term
+\[ \lc{bar} : \lc{b = a}. \]
+I can only use the two axioms I have above. So\ldots{} let $\lc{P x}$ be the proposition $\lc{x = a}$. We have
+\[ \lc{refl} : \lc{P a}. \]
+Now
+\[ \lc{bar} = \lc{Eq.rec}\ \lc{foo}\ \lc{refl} \;:\; \lc{P b} = \lc{b = a}. \]
+It works, but I don't like it. In Lean, with \lc{foo} named \lc h and the base written before the equation:
 \begin{lean}
 theorem symm {a b : α} (h : a = b) : b = a :=
   Eq.rec (motive := fun x _ => x = a) rfl h
@@ -1928,13 +1928,16 @@ The rest are implicit. The type \lc α is inferred, and so are the two sides of 
 arrives inside \lc h. The motive is implicit too, but Lean cannot infer it from \lc{rfl} and \lc h alone, so we
 pin it by hand with \lc{(motive := ...)}.
 
-\paragraph{Transitivity.} We hold $\lc{h₁} : \lc{a = b}$ and $\lc{h₂} : \lc{b = c}$ and want $\lc{a = c}$, again
-with only the two terms. Consume the second equation, $\lc{h₂}$. Choose the motive $\lc{Q x} := \lc{a = x}$.
-Then $\lc{Q b}$ is $\lc{a = b}$, which is $\lc{h₁}$, and $\lc{Q c}$ is $\lc{a = c}$, the goal. This time the
-base is no reflexivity: it is $\lc{h₁}$. Feed the eliminator $\lc{h₂}$ and that base:
-\[ \lc{trans} \;:=\; \lc{Eq.rec}\ \lc{h₂}\ \lc{h₁} \;:\; \lc{Q c}, \quad\text{that is}\quad \lc{a = c}. \]
-Symmetry's \lc{refl} was only the special case where the base happened to be a reflexivity; in general it is
-whatever proves $\lc{Q b}$. In Lean, base before equation:
+\paragraph{Transitivity.} Suppose I give you
+\[ \lc{cat} : \lc{a = b}, \qquad \lc{dog} : \lc{b = c}. \]
+Construct for me a term
+\[ \lc{fish} : \lc{a = c}. \]
+Here goes. Let $\lc{P x}$ be the proposition $\lc{a = x}$, so $\lc{cat} : \lc{P b}$. A quick relabelling,
+\[ \lc{Eq.rec} : \lc{b = c} \to \lc{P b} \to \lc{P c}, \]
+and
+\[ \lc{fish} = \lc{Eq.rec}\ \lc{dog}\ \lc{cat} \;:\; \lc{P c} = \lc{a = c}. \]
+This will be on the exam. In Lean, with \lc{cat}, \lc{dog} named \lc{h₁}, \lc{h₂} and the base before the
+equation:
 \begin{lean}
 theorem trans {a b c : α} (h₁ : a = b) (h₂ : b = c) : a = c :=
   Eq.rec (motive := fun x _ => a = x) h₁ h₂
@@ -1966,29 +1969,58 @@ Its motive (section~\ref{sec:motive}) is the family \lc{motive : Nat → Prop}. 
 the base case \lc{motive 0} and a proof of the step \lc{motive k → motive (k+1)}, and it returns \lc{motive n}
 for \emph{every} \lc n.
 
-\paragraph{The proof.} Now we can close $\lc{0 + n = n}$, the equation section~\ref{sec:eqtype} flagged as
-beyond \lc{refl}. Feed \lc{Nat.rec} the motive \lc{fun n => 0 + n = n}, a base, and a step --- a bare term, no
-tactics:
+\paragraph{The proof.} We want to construct a term of type $\lc{P n} := \lc{(0 + n = n)}$.
+
+We start with the definition of \lc{Nat},
 \begin{lean}
-theorem zero_add (n : Nat) : 0 + n = n :=
-  Nat.rec (motive := fun n => 0 + n = n)
-    rfl                                 -- base: 0 + 0 = 0
-    (fun k ih => congrArg Nat.succ ih)  -- step: 0 + (k+1) = k+1
-    n
+0    : Nat
+succ : Nat → Nat
 \end{lean}
-The two arguments between the motive and \lc n are the two \emph{holes} the recursor opens, one per \lc{Nat}
-constructor (section~\ref{sec:fourtypes}), so the proof \emph{branches}, just as De Morgan did in
-section~\ref{sec:em}. Their types are
-\[ {\vdash}\ 0 + 0 = 0 \qquad\text{and}\qquad
-   k : \lc{Nat},\ ih : 0 + k = k\ \ {\vdash}\ \ 0 + (k+1) = k+1. \]
-The base closes by computation: \lc{0 + 0} reduces to \lc 0, so \lc{rfl}. The step is the earned link. Because
-\lc{+} recurses on its second argument, \lc{0 + (k+1)} reduces to \lc{(0 + k) + 1} on the nose, so the goal
-\lc{0 + (k+1) = k+1} is, up to computation, \lc{(0 + k) + 1 = k + 1}. The hypothesis \lc{ih : 0 + k = k} says
-\lc{0 + k} is \lc k; applying \lc{succ} to both sides is exactly \lc{congrArg Nat.succ ih}, itself a one-line
-\lc{Eq.rec} (section~\ref{sec:eqrec}). That \lc{ih} is the proof of \lc{motive k} the recursor hands you --- the
-step's own argument, exactly the \lc{motive k → motive (k+1)} above. The whole thing is core Lean, no imports,
-and the kernel accepts it. A proposition is the type, the proof is the term, the cases are its holes, and a
-machine checks the finished tree. That is a proof in Lean.
+and the recursor for \lc{Nat},
+\begin{lean}
+Nat.rec : P 0 → ((k : Nat) → P k → P (k+1)) → (n : Nat) → P n
+\end{lean}
+Here \lc{(k : Nat) → P k → P (k+1)} is the inductive step. Given a term of type \lc{P k} we can construct a
+term of type \lc{P (k+1)}.
+
+We will also need the constructor and recursor for \lc{Eq},
+\begin{lean}
+refl   : Eq a a
+Eq.rec : Eq a b → P a → P b
+\end{lean}
+
+Now\ldots{} addition is defined by recursion on its second argument. As a pattern match:
+\begin{lean}
+def add (n : Nat) : Nat → Nat
+  | 0   => n
+  | m+1 => (add n m) + 1
+\end{lean}
+In other words,
+\[ \lc{n + 0} \equiv \lc{n}, \qquad \lc{n + (m+1)} \equiv \lc{(n + m) + 1}. \]
+Note that $\equiv$ means ``definitionally equivalent to''. It is a judgment the type-checker makes by computing.
+It holds when \lc a and \lc b reduce to the same normal form under the theory's reduction rules.
+
+Now, we need a helper function. Let \lc{Q x} be the proposition \lc{succ a = succ x}. We have
+$\lc{refl} : \lc{Q a}$. Now given $\lc h : \lc{a = b}$ we can use the recursor of \lc{Eq} to get
+\[ \lc g = \lc{Eq.rec}\ \lc h\ \lc{refl} \;:\; \lc{Q b}. \]
+To simplify notation write $\lc{fish} : \lc{Eq a b} \to \lc{Q b}$,
+\[ \lc{fish}\ \lc h = \lc{Eq.rec}\ \lc h\ \lc{refl}. \]
+
+Now define
+\begin{lean}
+step : (k : Nat) → (0 + k = k) → (0 + (k+1) = k+1)
+step k ih = fish ih
+\end{lean}
+Check it: $\lc{ih} : \lc{0 + k = k}$, so $\lc{fish ih} : \lc{succ (0 + k) = succ k}$. Now by a type-checker
+judgement (reduction to normal form),
+\[ \lc{succ (0 + k)} \equiv \lc{0 + succ k} \equiv \lc{0 + (k+1)}, \qquad \lc{succ k} \equiv \lc{k+1}. \]
+It looks like we just ``threw away'' the input \lc k to \lc{step}, but what's really happening here is that
+\lc{step} is a dependent function. It has a different type for each \lc k.
+
+We also need the base case,
+\[ \lc{base} : \lc{0 + 0 = 0}, \qquad \lc{base} := \lc{refl}. \]
+Feed these into the recursor for \lc{Nat},
+\[ \lc{squid}\ \lc n = \lc{Nat.rec}\ \lc{base}\ \lc{step}\ \lc n \;:\; \lc{P n}. \]
 
 \paragraph{More generally.} The motive here landed in \lc{Prop}, and \lc{Nat.rec} returned a \emph{proof}. The
 same recursor returns \emph{data} when the motive lands in \lc{Type}. Take
@@ -2000,11 +2032,34 @@ A proof when the motive lands in \lc{Prop}, data when it lands in \lc{Type}. Ind
 \lc{fold} over a list are the one recursor. Its full motive type is \lc{Nat → Sort u}, where \lc{Sort u} is the
 universes \lc{Prop} and \lc{Type} gathered under one name (the tower of section~\ref{sec:universes}).
 
+\paragraph{Judgement and proposition.} Two different things just happened, and the type-checker did both.
+
+$\lc{n + 0} \equiv \lc n$ is a \emph{judgement}. The checker settles it by itself, reducing both sides to
+normal form and seeing they coincide. There is no term of type ``$\lc{n + 0} \equiv \lc n$'', because
+$\equiv$ is not a type --- it is a question the checker answers by calculation, yes or no, and here the answer
+is yes.
+
+$\lc{Eq (0 + n) n}$ --- that is, $\lc{0 + n = n}$ --- is a \emph{proposition}, which is a type. The checker
+does \emph{not} settle it by itself. To establish it you must \emph{exhibit a term} of that type: a proof.
+That is exactly what \lc{squid} is. The checker's role here is only to \emph{verify} that the term you handed
+it really has that type.
+
+So the checker wears two hats. For $\equiv$ it \emph{computes} --- it decides the judgement. For $\lc{=}$ it
+\emph{audits} --- it does not find the proof, it checks the one you supply. And the second hat uses the first:
+verifying \lc{squid} bottoms out, at every \lc{refl}, in a $\equiv$ judgement --- $\lc{0 + 0} \equiv \lc 0$ at
+the base, $\lc{succ (0 + k)} \equiv \lc{0 + (k+1)}$ at the step.
+
+This is the whole reason the two sides of addition differ. $\lc{n + 0} \equiv \lc n$ holds as a judgement, so
+$\lc{refl}$ alone proves $\lc{n + 0 = n}$: it is \emph{judgementally} true. $\lc{0 + n} \equiv \lc n$ does not
+hold --- with \lc n a variable, $\lc{0 + n}$ is stuck and nothing reduces --- so $\lc{refl}$ cannot prove
+$\lc{0 + n = n}$. That proposition is true only \emph{propositionally}, and exhibiting its proof is the work we
+just did: \lc{squid}.
+
 % ===========================================================================
 \newpage
 \section{Tactics}\label{sec:tactics}
 A proof is a term (section~\ref{sec:dictionary}). Every proof so far has been one, written out in full --- \lc{symm}
-and \lc{trans} as \lc{Eq.rec} terms (section~\ref{sec:eqrec}), \lc{zero\_add} as a \lc{Nat.rec} term
+and \lc{trans} as \lc{Eq.rec} terms (section~\ref{sec:eqrec}), \lc{squid} as a \lc{Nat.rec} term
 (section~\ref{sec:induction}). For a short proof that is bearable. For a long one it is not, so Lean lets you
 \emph{build} the term step by step instead. That is tactic mode.
 
@@ -2034,10 +2089,10 @@ One symbol, \lc{rw [h]}, stands in for the whole \lc{Eq.rec} term of section~\re
 \lc h, and hands back the rewritten goal. So \lc{rw} is not a second way to eliminate \lc{Eq}. It fires the one
 eliminator and assembles the term.
 
-Take \lc{zero\_add}. The \lc{induction} tactic fires \lc{Nat.rec}, opening the same two holes, and \lc{rw}
+Take \lc{squid}. The \lc{induction} tactic fires \lc{Nat.rec}, opening the same two holes, and \lc{rw}
 closes each:
 \begin{lean}
-theorem zero_add (n : Nat) : 0 + n = n := by
+theorem squid (n : Nat) : 0 + n = n := by
   induction n with
   | zero       => rfl
   | succ k ih  => rw [Nat.add_succ, ih]
