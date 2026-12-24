@@ -1,0 +1,207 @@
+\documentclass[11pt]{article}
+
+% ---------------------------------------------------------------------------
+%  curry-howard-dependent-types.tex
+%  "Proofs as Programs: the Curry--Howard correspondence and dependent types"
+%  Companion note to the lean-sabidussi repository.
+%  Compile with: tectonic curry-howard-dependent-types.tex
+%  Requires the JuliaMono font (https://juliamono.netlify.app) for code glyphs.
+% ---------------------------------------------------------------------------
+
+\usepackage[a4paper,margin=0.95in]{geometry}
+\usepackage{fontspec}
+\usepackage{fvextra}          % fancyvrb + line-breaking; renders unicode code in order
+\usepackage{amssymb,amsmath}
+\usepackage{tikz-cd}
+\usepackage{bussproofs}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage[colorlinks=true,linkcolor=black,urlcolor=teal,citecolor=black]{hyperref}
+
+% JuliaMono carries the full set of Lean glyphs (⧸ ≃ • ⁻¹ Γ ∀ …).
+\setmonofont{JuliaMono}[Scale=0.80]
+
+\definecolor{framegray}{RGB}{120,120,120}
+\definecolor{bgcode}{RGB}{248,248,245}
+
+% Display Lean code.  Verbatim keeps characters in source order.
+\DefineVerbatimEnvironment{lean}{Verbatim}{%
+  fontsize=\small, breaklines=true,
+  frame=single, framerule=0.4pt, rulecolor=\color{framegray},
+  framesep=7pt, xleftmargin=2pt, xrightmargin=2pt}
+
+% Inline Lean.  \texttt is JuliaMono; escape _ as \_ inside.
+\newcommand{\lc}[1]{\texttt{\small #1}}
+
+% Curry--Howard colours: type signatures blue, body terms (proofs/programs) red.
+\definecolor{tysig}{RGB}{0,78,170}
+\definecolor{bodyterm}{RGB}{178,34,34}
+\newcommand{\ty}[1]{\textcolor{tysig}{\texttt{\small #1}}}   % inline type signature
+\newcommand{\tm}[1]{\textcolor{bodyterm}{\texttt{\small #1}}}% inline body term
+% Inside leanc blocks (commandchars on): \ctype{..} blue, \cterm{..} red.
+\newcommand{\ctype}[1]{\textcolor{tysig}{#1}}
+\newcommand{\cterm}[1]{\textcolor{bodyterm}{#1}}
+% All-blue listing for signature-only cards.
+\DefineVerbatimEnvironment{leansig}{Verbatim}{%
+  fontsize=\small, breaklines=true, formatcom=\color{tysig},
+  frame=single, framerule=0.4pt, rulecolor=\color{framegray},
+  framesep=7pt, xleftmargin=2pt, xrightmargin=2pt}
+% Coloured Lean block.  commandchars lets \ctype/\cterm wrap parts of a line;
+% safe only because no Lean line here contains a literal backslash or brace.
+\DefineVerbatimEnvironment{leanc}{Verbatim}{%
+  fontsize=\small, breaklines=true, commandchars=\\\{\},
+  frame=single, framerule=0.4pt, rulecolor=\color{framegray},
+  framesep=7pt, xleftmargin=2pt, xrightmargin=2pt}
+
+% A typing / inference rule, kept to amsmath so tectonic needs no extra packages.
+\newcommand{\infrule}[2]{\ensuremath{\dfrac{\,#1\,}{\,#2\,}}}
+
+% Plain code (the type checker), breaking long lines.  From simple-type-checker.tex.
+\DefineVerbatimEnvironment{code}{Verbatim}{%
+  fontsize=\small, breaklines=true, breakanywhere=true,
+  frame=single, framerule=0.4pt, rulecolor=\color{framegray},
+  framesep=7pt, xleftmargin=2pt, xrightmargin=2pt}
+
+% Macros for the predicate-calculus review (from key.tex).
+\newcommand{\Sub}{\operatorname{Sub}}
+\newcommand{\Asleep}{\mathsf{Asleep}}
+
+\title{\bfseries Propositional logic in Lean}
+\author{Robin Langer}
+\date{}
+
+\begin{document}
+\maketitle
+
+\section{Lean}\label{sec:dictionary}
+
+In Lean a proposition is a type, and a proof is a term of that type.
+\begin{leanc}
+variable (P Q R \ctype{: Prop})
+\end{leanc}
+\noindent The Lean keyword \lc{variable} fixes \ty{P}, \ty{Q}, \ty{R} as propositions.
+
+\subsection{True}
+$\textcolor{tysig}{\top}$ is the proposition that holds everywhere. In Lean it is \ty{True}, a type built in to
+the core library, with a single proof \tm{trivial}.
+\begin{leanc}
+\cterm{trivial} \ctype{: True}
+\cterm{fun _ => trivial} \ctype{: P → True}
+\end{leanc}
+
+\subsection{The \lc{Or} type}
+\ty{Or} is an inductive type built in to Lean's
+core library, with signature
+\[ \textcolor{tysig}{\lc{Or} : \lc{Prop} \to \lc{Prop} \to \lc{Prop}}. \]
+It takes two propositions and returns one. We can also use the notation \ty{P ∨ Q} instead of
+\ty{Or P Q}.
+There are two builtin \emph{constructors} that build a proof, and one \emph{eliminator} that uses one.
+\begin{leansig}
+Or.inl  : P → P ∨ Q
+Or.inr  : Q → P ∨ Q
+Or.elim : P ∨ Q → (P → R) → (Q → R) → R
+\end{leansig}
+\noindent This is the shape of every inductive type in Lean: constructors that say how its
+terms are built, and an eliminator that says how one is consumed.
+
+\newpage
+\subsection{The \lc{And} type}
+\ty{And} is the mirror image, also built in to the core library, with the same signature.
+\[ \textcolor{tysig}{\lc{And} : \lc{Prop} \to \lc{Prop} \to \lc{Prop}}. \]
+We can also write \ty{P ∧ Q} instead of \ty{And P Q}.
+Where \ty{Or} had two constructors and one eliminator, \ty{And} has the dual --- one
+\emph{constructor} to build a proof, and two \emph{projections} to take one apart.
+\begin{leansig}
+And.intro : P → Q → P ∧ Q
+And.left  : P ∧ Q → P
+And.right : P ∧ Q → Q
+\end{leansig}
+
+\subsection{$\vee$ is a sum, $\wedge$ is a product}
+A proof of \ty{P ∨ Q} is a proof of \emph{one} side, tagged with which.
+\begin{leanc}
+\cterm{fun p => Or.inl p} \ctype{: P → P ∨ Q}
+\cterm{fun q => Or.inr q} \ctype{: Q → P ∨ Q}
+\end{leanc}
+\noindent Let \tm{pq} denote a variable that is either a proof of \ty{P} or a proof of \ty{Q}.
+To extract a result \ty{R} you must handle both possibilities: supply a function
+\ty{f : P → R} and a function \ty{g : Q → R}, and \lc{Or.elim} runs \tm{f} if \tm{pq} is of
+type \ty{P} and \tm{g} if \tm{pq} is of type \ty{Q}.
+\begin{leanc}
+\cterm{fun (pq }\ctype{: P ∨ Q}\cterm{) (f }\ctype{: P → R}\cterm{) (g }\ctype{: Q → R}\cterm{) => Or.elim pq f g}
+\end{leanc}
+
+\medskip
+\noindent A proof of $\textcolor{tysig}{P \wedge Q}$ is the opposite: a proof of \emph{both} sides at once. From a
+proof \ty{p : P} and a proof \ty{q : Q}, \lc{And.intro} builds a proof of \ty{P ∧ Q}. The two
+projections take it back apart.
+\begin{leanc}
+\cterm{fun (p }\ctype{: P}\cterm{) (q }\ctype{: Q}\cterm{) => And.intro p q}
+\cterm{fun (And.intro p _) => p} \ctype{: P ∧ Q → P}
+\cterm{fun (And.intro _ q) => q} \ctype{: P ∧ Q → Q}
+\end{leanc}
+
+\newpage
+\subsection{Implication is function}
+A proof of $\textcolor{tysig}{P \to Q}$ is a procedure: give it any proof of $\textcolor{tysig}{P}$, it hands back a proof of $\textcolor{tysig}{Q}$.
+\begin{leanc}
+\cterm{fun (f }\ctype{: P → Q}\cterm{) (p }\ctype{: P}\cterm{) => f p}
+\end{leanc}
+
+Take the proof that $\textcolor{tysig}{P \to Q}$ and $\textcolor{tysig}{Q \to R}$ entail $\textcolor{tysig}{P \to R}$. In Lean we must exhibit a function of the appropriate type. This is easy. It is just
+function composition.
+\begin{leanc}
+\cterm{fun pq qr p => qr (pq p)} \ctype{: (P → Q) → (Q → R) → (P → R)}
+\end{leanc}
+\noindent Here is a second example. Currying.
+\begin{leanc}
+\cterm{fun h p q => h (And.intro p q)} \ctype{: (P ∧ Q → R) → (P → Q → R)}
+\cterm{fun h pq => h (And.left pq) (And.right pq)} \ctype{: (P → Q → R) → (P ∧ Q → R)}
+\end{leanc}
+\noindent As sets, write $A \to B$ for $(A \cap B^{c})^{c}$ and $\wedge$ for $\cap$. Both sides
+then unfold to the same set, so the two are equal:
+\[ \textcolor{tysig}{(P \wedge Q \to R) \;=\; (P \cap Q \cap R^{c})^{c} \;=\; (P \to Q \to R).} \]
+
+\subsection{Entails}
+$\textcolor{tysig}{P} \vdash \textcolor{tysig}{Q}$, ``$\textcolor{tysig}{P}$ entails
+$\textcolor{tysig}{Q}$,'' is the same as the implication $\textcolor{tysig}{P \to Q}$. Read as
+sets it is the inclusion $\textcolor{tysig}{P \subseteq Q}$, which
+holds exactly when $\textcolor{tysig}{P \cap Q^{c} = \varnothing}$: nothing in
+$\textcolor{tysig}{P}$ lies outside $\textcolor{tysig}{Q}$.
+
+\subsection{Negation is refutation}
+$\textcolor{tysig}{\bot}$ is the proposition that holds nowhere. In Lean it is \ty{False}, the type with no proof
+at all. From a proof of \ty{False} you can build a proof of anything --- that is
+\lc{False.elim}.
+\begin{leanc}
+\cterm{False.elim} \ctype{: False → P}
+\end{leanc}
+\noindent In Lean we represent ``not'' as a function $\textcolor{tysig}{P \to \lc{False}}$.
+
+\medskip
+\noindent Double negation is the function $\textcolor{tysig}{P \to (P \to \lc{False}) \to \lc{False}}$. Given a proof
+\tm{p} of \ty{P} and a refutation \tm{np} of \ty{P}, apply \tm{np} to \tm{p} and you land in
+\ty{False}.
+\begin{leanc}
+\cterm{fun (p }\ctype{: P}\cterm{) (np }\ctype{: P → False}\cterm{) => np p} \ctype{: P → (P → False) → False}
+\end{leanc}
+\noindent Its converse, $\textcolor{tysig}{((P \to \lc{False}) \to \lc{False}) \to P}$, is
+\emph{not} a term.
+
+\newpage
+\subsection{De Morgan's laws}
+To refute \ty{P ∨ Q} is to refute each side. This law holds both ways, an equivalence.
+\begin{leanc}
+\ctype{((P ∨ Q) → False) → (P → False) ∧ (Q → False)}
+\cterm{fun h => And.intro (fun p => h (Or.inl p)) (fun q => h (Or.inr q))}
+\ctype{((P → False) ∧ (Q → False)) → ((P ∨ Q) → False)}
+\cterm{fun h pq => Or.elim pq (And.left h) (And.right h)}
+\end{leanc}
+\noindent The conjunction law holds in one direction only.
+\begin{leanc}
+\ctype{((P → False) ∨ (Q → False)) → ((P ∧ Q) → False)}
+\cterm{fun h pq => Or.elim h (fun np => np (And.left pq)) (fun nq => nq (And.right pq))}
+\end{leanc}
+\noindent Its converse $\textcolor{tysig}{((P \wedge Q) \to \lc{False}) \to \big((P \to \lc{False}) \vee (Q \to \lc{False})\big)}$ is \emph{not} a term.
+
+\end{document}

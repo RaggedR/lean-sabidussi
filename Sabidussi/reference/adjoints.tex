@@ -1,0 +1,327 @@
+\documentclass[11pt]{article}
+
+% ---------------------------------------------------------------------------
+%  adjoints.tex
+%  "Mapping In, Mapping Out: products, coproducts, and the adjunctions
+%   that relate them"
+%  Companion note to the lean-sabidussi repository.
+%  Compile with: tectonic adjoints.tex
+%  Requires the JuliaMono font (https://juliamono.netlify.app) for code glyphs.
+% ---------------------------------------------------------------------------
+
+\usepackage[a4paper,margin=0.95in]{geometry}
+\usepackage{fontspec}
+\usepackage{amssymb,amsmath}
+\usepackage{tikz}
+\usetikzlibrary{cd}           % commutative diagrams for the universal properties
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage[colorlinks=true,linkcolor=black,urlcolor=teal,citecolor=black]{hyperref}
+
+% JuliaMono carries the full set of mathematical glyphs used inline.
+\setmonofont{JuliaMono}[Scale=0.80]
+
+% Inline mono, matching the sibling notes.  Escape _ as \_ inside.
+\newcommand{\lc}[1]{\texttt{\small #1}}
+
+% Short names for the objects that recur.
+\newcommand{\Set}{\mathbf{Set}}
+\newcommand{\Hom}{\operatorname{Hom}}
+\newcommand{\op}{^{\mathrm{op}}}
+
+\title{\bfseries Mapping In, Mapping Out\\[0.3em]
+  \large Products, coproducts, and the adjunctions that relate them}
+\author{Robin Langer}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+The product $A \times B$ and the coproduct $A + B$ look like a matched pair, and
+they are --- but not by coincidence. This note builds both from their
+\emph{universal properties}, with no appeal to elements beyond the set-theoretic
+warm-up, and then names the single fact that relates them: they are the
+\emph{right} and \emph{left} adjoint of one and the same functor, the diagonal.
+Along the way we fix what a left and a right adjoint actually are. No category
+theory is assumed beyond ``object, arrow, composition.'' It is a companion to the
+other notes in this directory: it is the machinery behind the $\times/+$ and
+$\forall/\exists$ rows of \texttt{curry-howard-dependent-types.pdf}, which use
+these constructions without pausing to define them.
+\end{abstract}
+
+% ===========================================================================
+\section{The question}
+
+In the logic-and-types dictionary, conjunction is a product $A \times B$ and
+disjunction is a coproduct $A + B$. They are plainly mirror images of one another.
+The temptation is to leave it there --- ``one is the other turned around'' --- and
+move on. That is true but shallow. The precise relationship is that \emph{product
+and coproduct are the two adjoints of a single functor}, one on each side. To say
+what that means we need three things in order: the product, the coproduct, and the
+notion of adjoint. We take them in that order, keeping one working example ---
+the category $\Set$ of sets and functions --- underfoot the whole way.
+
+A reminder on vocabulary, and nothing more. A \textbf{category} is objects
+(think: sets) and arrows between them (think: functions), with a way to compose
+arrows and an identity arrow on each object. Everything below is phrased so that
+``object $=$ set, arrow $=$ function'' is a correct reading on first pass.
+
+% ===========================================================================
+\section{Product: mapping \emph{in}}
+
+In $\Set$, the \textbf{product} of two sets is the set of ordered pairs,
+\[
+  A \times B \;=\; \{\, (a,b) : a \in A,\ b \in B \,\},
+\]
+equipped with two \textbf{projection} functions that forget one coordinate:
+\[
+  \pi_1 : A \times B \to A,\ (a,b) \mapsto a
+  \qquad\qquad
+  \pi_2 : A \times B \to B,\ (a,b) \mapsto b.
+\]
+That is the construction. Its \emph{meaning} is a property that never mentions
+pairs. Suppose some other object $X$ comes with an arrow into $A$ and an arrow into
+$B$. Then there is \textbf{exactly one} arrow $X \to A \times B$ compatible with
+them:
+\[
+\begin{tikzcd}[row sep=large, column sep=large]
+  & X \arrow[dl, "f"'] \arrow[d, dashed, "{\langle f,\,g\rangle}" description]
+      \arrow[dr, "g"] & \\
+  A & A \times B \arrow[l, "\pi_1"] \arrow[r, "\pi_2"'] & B
+\end{tikzcd}
+\]
+The dashed arrow $\langle f, g\rangle$ is forced: in $\Set$ it can only be
+$x \mapsto (f\,x,\, g\,x)$, and the two triangles commute, meaning
+$\pi_1 \circ \langle f,g\rangle = f$ and $\pi_2 \circ \langle f,g\rangle = g$.
+Uniqueness is the content: there is \emph{one} way to do it, not merely at least one.
+
+\begin{quote}
+\emph{To map into a product is the same as to map into each factor, separately.}
+\end{quote}
+A pair of arrows $(f,g)$ \emph{is} a single arrow $\langle f,g\rangle$. That
+bijection --- between pairs of arrows and single arrows --- is the product, stated
+without pairs. Keep the slogan; the rest of the note is variations on it.
+
+% ===========================================================================
+\section{Coproduct: mapping \emph{out}}
+
+The \textbf{coproduct} is the product with every arrow reversed. In $\Set$ it is
+the \textbf{disjoint union}: lay $A$ and $B$ side by side, tagging which copy each
+element came from so nothing collides,
+\[
+  A + B \;=\; \{\,(0,a) : a \in A\,\} \,\cup\, \{\,(1,b) : b \in B\,\}.
+\]
+In place of projections \emph{out}, it has two \textbf{injection} functions \emph{in}:
+\[
+  \iota_1 : A \to A + B,\ a \mapsto (0,a)
+  \qquad\qquad
+  \iota_2 : B \to A + B,\ b \mapsto (1,b).
+\]
+And the universal property is the previous diagram turned upside down. Given
+arrows \emph{out of} $A$ and \emph{out of} $B$ landing in a common $X$, there is
+\textbf{exactly one} arrow $A + B \to X$ compatible with them:
+\[
+\begin{tikzcd}[row sep=large, column sep=large]
+  A \arrow[r, "\iota_1"] \arrow[dr, "f"'] &
+  A + B \arrow[d, dashed, "{[f,\,g]}" description] &
+  B \arrow[l, "\iota_2"'] \arrow[dl, "g"] \\
+  & X &
+\end{tikzcd}
+\]
+The forced arrow $[f,g]$ does $f$ on the $A$-part and $g$ on the $B$-part.
+
+\begin{quote}
+\emph{To map out of a coproduct is the same as to map out of each summand, separately.}
+\end{quote}
+That single arrow $[f,g]$ is exactly \textbf{case analysis}: ``if it came from $A$,
+do $f$; if from $B$, do $g$.'' Pattern-matching is not a convenience bolted onto
+sum types --- it \emph{is} their universal property.
+
+% ===========================================================================
+\section{The duality, said once}
+
+Everything in the last section was the previous section with the arrows reversed.
+Projections out became injections in; mapping \emph{in} became mapping \emph{out};
+the unique arrow changed direction. This is not an analogy to be admired, it is a
+mechanical operation. Every category $\mathcal C$ has an \textbf{opposite}
+$\mathcal C\op$ with the same objects and every arrow flipped. Then:
+\[
+  \text{a coproduct in } \mathcal C
+  \;=\;
+  \text{a product in } \mathcal C\op .
+\]
+So there is really one definition, read in two directions. The ``co'' in
+``coproduct'' means precisely ``the same thing in the opposite category.'' In
+$\Set$ the two come out looking different --- pairs versus tagged union --- only
+because $\Set$ is not symmetric under reversing its arrows. The abstract
+definitions are identical.
+
+% ===========================================================================
+\section{Adjoints: the best one-sided fit}
+
+Now the third ingredient. A \textbf{functor} $F : \mathcal C \to \mathcal D$ is a
+map of categories: it sends objects to objects and arrows to arrows, respecting
+composition and identities. (A function between sets is the special case where the
+categories are just sets with no interesting arrows.) Two functors running in
+opposite directions,
+\[
+  F : \mathcal C \to \mathcal D
+  \qquad\qquad
+  G : \mathcal D \to \mathcal C,
+\]
+form an \textbf{adjunction}, written $F \dashv G$ and read ``$F$ is left adjoint to
+$G$,'' when there is a bijection, natural in both arguments,
+\[
+  \Hom_{\mathcal D}(F\,c,\ d)
+  \;\;\cong\;\;
+  \Hom_{\mathcal C}(c,\ G\,d)
+  \qquad\text{for all } c \in \mathcal C,\ d \in \mathcal D.
+\]
+Read it slowly. On the left are arrows \emph{out of} $F\,c$ in $\mathcal D$. On the
+right are arrows \emph{into} $G\,d$ in $\mathcal C$. The adjunction says these are
+the same data: you may slide $F$ off the left of the arrow and $G$ onto the right,
+losing nothing and introducing nothing. ``Natural'' means the bijection commutes
+with composition on both sides --- it is not an accident at particular objects but
+a coherent, structural correspondence.
+
+The names are read straight off the position in the $\Hom$:
+\begin{itemize}[leftmargin=1.4em]
+\item the \textbf{left adjoint} $F$ is the one applied on the \emph{left/source} side
+  of the arrow ($F\,c \to d$);
+\item the \textbf{right adjoint} $G$ is the one applied on the \emph{right/target}
+  side ($c \to G\,d$).
+\end{itemize}
+
+\paragraph{The example to hold onto.} Let $G : \mathbf{Grp} \to \Set$ forget that a
+group is a group, keeping only its underlying set. Let $F : \Set \to \mathbf{Grp}$
+build the \emph{free} group on a set $S$ --- all formal words in the elements of
+$S$ and their inverses, with no relations imposed. Then $F \dashv G$:
+\[
+  \Hom_{\mathbf{Grp}}(\,F\,S,\ H\,)
+  \;\;\cong\;\;
+  \Hom_{\Set}(\,S,\ G\,H\,).
+\]
+A group homomorphism \emph{out of} the free group is the same data as a bare
+function choosing \emph{where the generators go} --- once you place the generators,
+the homomorphism is forced. This is the shape of every adjunction worth the name:
+the left adjoint $F$ is the \textbf{freest, most generous} way to turn a
+$\mathcal C$-object into a $\mathcal D$-object, imposing nothing it is not forced
+to; the right adjoint $G$ is the \textbf{passive} direction that forgets or merely
+observes. ``Free on the left, forgetful on the right'' is a reliable first guess.
+
+\paragraph{Unit and counit, in one line.} Setting $d = F\,c$ and chasing the identity
+back across the bijection yields a canonical arrow $\eta_c : c \to G F\,c$, the
+\textbf{unit} (``include the generators''); dually a \textbf{counit}
+$\varepsilon_d : F G\,d \to d$ (``evaluate the formal expression''). You do not
+need them below, but they are where an adjunction is usually \emph{checked}: $F
+\dashv G$ iff such $\eta,\varepsilon$ exist satisfying two triangle equations.
+
+% ===========================================================================
+\section{The payoff: product and coproduct are adjoints of the diagonal}
+
+Here is the fact that relates the first two sections through the third. Consider the
+\textbf{diagonal functor}
+\[
+  \Delta : \mathcal C \to \mathcal C \times \mathcal C,
+  \qquad
+  \Delta\,c = (c,\,c),
+\]
+which merely duplicates an object into a pair. (The target $\mathcal C \times
+\mathcal C$ is the category whose objects are \emph{pairs} of objects and whose
+arrows are pairs of arrows.) Ask for the adjoints of $\Delta$ on each side. Both
+exist whenever $\mathcal C$ has the constructions we just built, and they \emph{are}
+those constructions:
+\[
+  \underbrace{(-)+(-)}_{\text{coproduct}}
+  \;\;\dashv\;\;
+  \Delta
+  \;\;\dashv\;\;
+  \underbrace{(-)\times(-)}_{\text{product}}.
+\]
+Unfold each adjunction and the universal properties fall out --- the same two
+slogans, now derived rather than asserted.
+
+\paragraph{Product is the \emph{right} adjoint.} Specialise
+$\Hom_{\mathcal D}(F c, d) \cong \Hom_{\mathcal C}(c, G d)$ with $G = \times$ and
+$F = \Delta$. An arrow in $\mathcal C \times \mathcal C$ from
+$\Delta c = (c,c)$ to $(a,b)$ is just a pair of arrows, so
+\[
+  \underbrace{\Hom\big((c,c),\,(a,b)\big)}_{\text{a pair } (c\to a,\ c\to b)}
+  \;\;\cong\;\;
+  \underbrace{\Hom\big(c,\ a \times b\big)}_{\text{one arrow } c\to a\times b}.
+\]
+That is the product slogan verbatim: mapping into both factors $=$ mapping into the
+product. The product sits on the \emph{right} of the $\Hom$, so it is the
+\textbf{right} adjoint.
+
+\paragraph{Coproduct is the \emph{left} adjoint.} Now put the pair on the left,
+with $F = +$ and $G = \Delta$:
+\[
+  \underbrace{\Hom\big(a + b,\ c\big)}_{\text{one arrow } a+b\to c}
+  \;\;\cong\;\;
+  \underbrace{\Hom\big((a,b),\,(c,c)\big)}_{\text{a pair } (a\to c,\ b\to c)}.
+\]
+That is the coproduct slogan: mapping out of both summands $=$ mapping out of the
+coproduct. The coproduct appears as the \emph{source}, on the left, so it is the
+\textbf{left} adjoint.
+
+This is the answer to the opening question. Product and coproduct are not two
+unrelated gadgets that happen to be mirror images. They are the right and left
+adjoint of \emph{the same} functor $\Delta$, born as a matched pair, one on each
+side. And the rule ``left adjoint on the left of the $\Hom$, right adjoint on the
+right'' is exactly what decides which is which: the coproduct is where you map
+\emph{from}, the product is where you map \emph{to}.
+
+% ===========================================================================
+\section{Where this goes}
+
+Two steps follow immediately, and both appear in the sibling notes.
+
+\paragraph{One more adjoint gives you function types.} Fix an object $A$ and look at
+the functor $(-) \times A$. \emph{It too has a right adjoint}, written $(-)^A$ ---
+the object of functions into $A$'s target, the \textbf{exponential}:
+\[
+  \Hom(\,X \times A,\ B\,)
+  \;\;\cong\;\;
+  \Hom(\,X,\ B^A\,).
+\]
+A function of two arguments is the same as a function of the first returning a
+function of the second. That is \textbf{currying}, and a category with products in
+which every $(-)\times A$ has such a right adjoint is \textbf{cartesian closed} ---
+the categorical home of the simply typed $\lambda$-calculus, where $B^A$ is the
+type $A \to B$ and this adjunction is $\lambda$-abstraction $\dashv$ application.
+$\Set$ is the prototype: $B^A$ is the set of all functions $A \to B$.
+
+\paragraph{The same pattern carries the quantifiers.} Replace $\Delta$ (duplication
+along the two-element index) by \emph{substitution along a variable}, the functor
+that weakens a predicate by adding an unused parameter. Its \emph{left} adjoint is
+the existential $\exists$ --- a coproduct/sum over the fibre --- and its
+\emph{right} adjoint is the universal $\forall$ --- a product over the fibre. This
+is Lawvere's observation, and it is why $\exists$ patterns with $+$ and $\forall$
+with $\times$: they are the left and right adjoints of one functor, exactly as here.
+The $\Sigma$- and $\Pi$-types of
+\texttt{curry-howard-dependent-types.pdf} are this diagram with $\Delta$ swapped out.
+
+So a single shape --- \emph{a functor with a left and a right adjoint} --- accounts
+for $\vee$ and $\wedge$, for $+$ and $\times$, and for $\exists$ and $\forall$. The
+left adjoint is always the generous, sum-like, map-out-of side; the right adjoint
+the product-like, map-into side. Learn it once on $\Delta$ and you have met all three.
+
+% ===========================================================================
+\section*{Further reading}
+\addcontentsline{toc}{section}{Further reading}
+
+\begin{itemize}[leftmargin=1.4em]
+\item S.~Awodey, \emph{Category Theory} (2010) --- products, coproducts, and
+  adjoints built up gently, with $\Set$ throughout.
+\item E.~Riehl, \emph{Category Theory in Context} (2016) --- adjunctions via units
+  and counits, and the universal-property viewpoint done carefully.
+\item S.~Mac Lane, \emph{Categories for the Working Mathematician} (1971) --- the
+  canonical source; ``adjoint functors arise everywhere.''
+\item F.~W.~Lawvere, \emph{Adjointness in Foundations} (1969) --- quantifiers as
+  adjoints to substitution, the source of the last section.
+\end{itemize}
+
+\end{document}

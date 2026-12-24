@@ -1,0 +1,279 @@
+DEPENDENT TYPES — THE SLEEPING ANIMALS EXAMPLE
+==============================================
+
+A worked example for (∀x. P x) → (∃x. P x), and what makes the
+type-theoretic representation strange.
+
+
+THE SETUP
+---------
+
+Universe of animals A, with at least one animal a : A (A is non-empty).
+
+Claim: if every animal is asleep, then some animal is asleep.
+
+    (∀x. P x) → (∃x. P x)
+
+Here P : A → Prop. Prop is the type of propositions. Prop is a universe —
+a type whose elements are themselves types.
+
+    P Felix : Prop   the proposition "Felix is asleep". It is a type.
+    P Fido  : Prop   the proposition "Fido is asleep". A DIFFERENT type.
+
+
+A CONCRETE WORLD
+----------------
+
+Suppose A0 = {Felix, Tom, Rex, Fido}, all asleep. That fact is a
+function h0 of type Π (x : A), P x — a dependent product (a Π-type).
+
+    h0 = fun x => match x with
+          | Felix => s_felix
+          | Tom   => s_tom
+          | Rex   => s_rex
+          | Fido  => s_fido
+
+To prove the existential we exhibit an element of the dependent sum
+Σ (x : A), P x. We want this for ANY non-empty A, not just A0. So we
+want a function phi.
+
+    phi : (Π (x : A), P x) → (Σ (x : A), P x)
+    phi h = ⟨a, h a⟩          -- a : A is the witness we know exists
+
+Easy. It looks like a very complicated way to say very little.
+
+
+CAUTION — THE PARENTHESES ARE A DIFFERENT THEOREM
+-------------------------------------------------
+
+Written without the grouping:
+
+    Π (x : A), P x → Σ (x : A), P x
+
+In Lean this parses as  Π (x : A), (P x → Σ (y : A), P y).
+The binder Π (x : A) swallows everything to its right.
+
+That reads: "for every x, if x is asleep then something is asleep."
+A DIFFERENT, strictly easier proposition. It never uses a:
+
+    fun x hx => ⟨x, hx⟩       -- each animal is its own witness
+
+No non-emptiness needed — the hypothesis P x already hands you an x.
+
+The theorem actually intended needs the parentheses:
+
+    (Π (x : A), P x) → (Σ (x : A), P x)
+    fun h => ⟨a, h a⟩         -- this one MUST consume a
+
+The two propositions differ by one pair of parentheses. Invisible in the
+English ("all asleep → some asleep"). Instant in the proof term: one uses
+a, the other does not. The proof term is the meter of what is being claimed.
+
+
+A SECOND WORLD — ONLY TOM AND FIDO ASLEEP
+-----------------------------------------
+
+Represent this state as a predicate S : A → Prop:
+
+    S Tom   = P Tom
+    S Fido  = P Fido
+    S Felix = ¬ P Felix       -- Felix is NOT asleep
+    S Rex   = ¬ P Rex         -- Rex is NOT asleep
+
+    h1 = fun x => match x with
+          | Tom   => s_tom
+          | Fido  => s_fido
+          | Felix => n_felix   -- proof Felix is NOT asleep
+          | Rex   => n_rex     -- proof Rex is NOT asleep
+
+h1 has type Π (x : A), S x. A different type. NOT a valid input to phi.
+
+No sane person would represent sleeping animals this way. You would assign
+a boolean true/false to each animal rather than define a whole proposition
+per animal. That instinct is right as COMPUTATION and backwards as LOGIC.
+
+
+WHY THE Prop REPRESENTATION IS STRANGE
+--------------------------------------
+
+A boolean  asleep : A → Bool  sends each animal to a VALUE. One of two
+points, true or false. A dictionary or a list is the same kind of thing:
+data, a lookup table.
+
+P : A → Prop sends each animal to a TYPE. P Felix is not a value. It is a
+type, and its inhabitants are proofs. So this is not a sideways step to a
+richer data structure. It is a step UP a level — the output lives in a
+universe, not in a set of answers.
+
+The vertiginous move:
+
+    "Felix is asleep" is true  ⟺  the type P Felix has an element.
+
+Truth became INHABITATION. You stop recording the answer. You record the
+problem of justifying the answer, and call the fact true exactly when that
+problem has a solution.
+
+  - Bool ANSWERS the question. A proposition-as-type IS the question.
+    True = the question has a solution (a term).
+  - That one relocation — "a value in {⊤,⊥}" ↦ "a term of a type" — is the
+    whole engine of Curry-Howard. It turns → into function types, ∀ into Π,
+    ∃ into Σ. None of it comes from A → Bool. The strangeness is the price
+    of admission.
+
+
+THE DECIDABILITY YOU GAVE UP
+----------------------------
+
+A total function A → Bool has decidability built in. Every animal is true
+or false, always, because Bool is literally two points. A → Prop makes no
+such promise. Nothing gives you P x ∨ ¬ P x for free. You voluntarily
+surrendered excluded middle.
+
+That surrender is honesty, not clumsiness. A boolean function CLAIMS to
+decide sleep for every animal. If A were infinite, or sleep were something
+you could exhibit evidence for but never mechanically settle, the boolean
+would be a lie — it asserts a decision procedure that does not exist. Prop
+can faithfully represent a fact you can prove when true yet cannot always
+decide. Bool cannot.
+
+
+THE CATEGORIFICATION LADDER
+---------------------------
+
+    S ⊆ A              a subset: the sleeping animals
+      ↦  χ : A → 2     the subset as a map to the 2-point SET
+      ↦  P : A → Prop  the predicate as a map to the UNIVERSE
+
+Each step categorifies the codomain. The 2-element SET of truth values is
+replaced by the whole UNIVERSE of propositions. A predicate is a FIBRATION
+over A. Its fiber over x is "the type of all the ways to prove x asleep",
+not a row of bits.
+
+Honest caveat (check against the kernel). Lean's Prop has PROOF
+IRRELEVANCE: any two proofs of P x are equal. So the fibers truncate to
+at-most-one-point. Up to equivalence a Prop-valued predicate is therefore
+exactly a subset again — but a CONSTRUCTIVE, possibly-undecidable subset,
+not a boolean one. Move from Prop to Type and the truncation lifts: the
+fibers stay fat and the bundle-of-evidence picture becomes literal.
+
+So the strange thing both is and is not "just a subset". It carries the
+same information a subset does. What it refuses is the decidability that
+Bool forces on you. That refusal is the whole point.
+
+
+==========================================================================
+
+
+SECOND EXAMPLE — SWAPPING THE ORDER OF QUANTIFIERS
+==================================================
+
+The first example used a one-place predicate P. The witness pulled from the
+∃ was never fed anywhere, so the quantifiers never interacted — it was
+propositional logic with a ∀/∃ wrapper. To make dependency do real work a
+proposition must depend on TWO values: a RELATION. Then the witness of one
+quantifier becomes the index of the next.
+
+Let R : A → A → Prop,  R x y = "x admires y". Self-admiration is allowed, so
+the diagonal case y = x is harmless. (This matters — see the CAUTION below.)
+
+    ∃x. ∀y. R x y      someone admires everyone        (a universal admirer)
+    ∀y. ∃x. R x y      everyone is admired by someone
+
+Claim: the former implies the latter. We must produce a function
+
+    φ : (Σ (x : A), Π (y : A), R x y)  →  (Π (y : A), Σ (x : A), R x y)
+          └──── hypothesis ────┘             └──── conclusion ────┘
+
+
+THE PROOF TERM
+--------------
+
+    φ = fun e => match e with
+                 | ⟨u, f⟩ => fun y => ⟨u, f y⟩
+
+Build it step by step.
+
+Suppose e : Σ (x : A), Π (y : A), R x y is the input. A Σ has one way in —
+the pair constructor ⟨witness, proof⟩ — so e IS a pair. Open it and name the
+two halves:
+
+    u : A                    e's first  component — the admirer
+    f : Π (y : A), R u y      e's second component — proof u admires everyone
+
+f's type mentions u. The second component is a proof ABOUT the first. That
+is what makes Σ a DEPENDENT sum and not a plain product: you cannot even
+write the type of f without the value u in hand.
+
+The goal is Π (y : A), Σ (x : A), R x y — a function of y. So introduce an
+arbitrary y : A (that is what `fun y =>` does), leaving goal Σ (x:A), R x y.
+
+Build the pair. Offer u as the witness. The proof that u admires THIS y is
+f y : R u y. Package:
+
+    ⟨u, f y⟩ : Σ (x : A), R x y
+
+Every piece is exactly one logical rule, used once:
+
+    match … | ⟨u, f⟩ =>   open the hypothesis       Σ / ∃  elimination
+    fun y =>              let y be arbitrary         Π / ∀  introduction
+    f y                   instantiate f at y         Π / ∀  elimination
+    ⟨u, f y⟩              pair witness with proof    Σ / ∃  introduction
+
+u is bound OUTSIDE the `fun y`. It is chosen once, and the same u is handed
+back for every y. That constant-in-y witness is the whole content of the
+proof: a witness good for all y is, in particular, a witness for each y.
+
+Watch u vanish from the TYPE. The output type Π (y:A), Σ (x:A), R x y has no
+u in it. u was tucked inside the Σ, and a Σ/∃ hides which witness it holds.
+The proof knows the admirer is u. The type refuses to say.
+
+
+WHY THIS IS NOT (QUITE) A SILLY EXAMPLE
+---------------------------------------
+
+On its own the implication IS silly — as silly as (∀x.Px) → (∃x.Px). But
+silliness is a measurement, not a verdict. The content is not in φ. It is in
+what φ's triviality lets you see by contrast. Permute the symbols:
+
+    ∃x.∀y. R x y  →  ∀y.∃x. R x y        TRIVIALLY TRUE   (this is φ)
+    ∀y.∃x. R x y  →  ∃x.∀y. R x y        FALSE
+    ∀y.∃x. R x y  →  ∃f. ∀y. R (f y) y   HOLDS — but only if you pay for it
+
+One is free, one is false, one costs an axiom.
+
+The reverse swap (second line) is FALSE — not merely unprovable, false. A
+3-cycle is the countermodel: a admires b, b admires c, c admires a. Everyone
+is admired by someone. Nobody admires everyone. No uniform witness exists,
+so no φ can be written.
+
+The third line does not demand one uniform admirer. It asks only for a
+FUNCTION picking an admirer per y. That holds — but in Prop you cannot build
+it, because y ↦ (the x) requires EXTRACTING the witness from each
+Σ (x:A), R x y, and in Prop the witness is sealed (the quarantine from the
+first example). Add the axiom of choice and you may. Move the sum to Type and
+the witness projects straight out, for free. That statement, ∀∃ → ∃f∀, IS
+the axiom of choice.
+
+So the trivial forward example is the RULER. "False" is one permutation from
+it. "Needs an axiom" is another. You cannot feel either distance until you
+have seen how trivially ∃∀ → ∀∃ holds.
+
+And a theorem this trivial is the only kind where all four rules show naked,
+each used exactly once, nothing buried under content. You learn the grammar
+from "the cat sat on the mat", not from Shakespeare.
+
+
+CAUTION — CHECK THE DIAGONAL BEFORE CHOOSING THE RELATION
+---------------------------------------------------------
+
+The relation was first glossed as "x beats y". That is wrong, and the way it
+is wrong is instructive. ∀y. R x y includes y = x. So ∃x. ∀y. R x y demands
+R x x — the champion beating itself. "Beats" is irreflexive, so the
+hypothesis is unsatisfiable, and under the natural reading the champion is
+UNBEATEN, which makes the conclusion false at the champion.
+
+Yet the FORMULA is valid, and its proof runs through exactly the y = x
+instance R x₀ x₀ — the self-loop "beats" forbids. The word fought the proof.
+The fix was to pick a relation whose diagonal is harmless: "admires" allows
+self-admiration. Lesson: before attaching a relation to ∀y. R x y, check
+that R x x is something that relation can satisfy.

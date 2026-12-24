@@ -1,0 +1,281 @@
+\documentclass[11pt]{article}
+
+% ---------------------------------------------------------------------------
+%  empty-or-whole.tex
+%  "Empty or Whole: the two quantifiers are one question"
+%  Bridge note between sleepy-cats.pdf (elements) and adjoints.pdf (point-free).
+%  Companion note to the lean-sabidussi repository.
+%  Compile with: tectonic empty-or-whole.tex
+%  Requires the JuliaMono font (https://juliamono.netlify.app) for code glyphs.
+% ---------------------------------------------------------------------------
+
+\usepackage[a4paper,margin=0.95in]{geometry}
+\usepackage{fontspec}
+\usepackage{amssymb,amsmath}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage[colorlinks=true,linkcolor=black,urlcolor=teal,citecolor=black]{hyperref}
+
+\setmonofont{JuliaMono}[Scale=0.80]
+\emergencystretch=1em   % absorb the odd long \texttt{filename} at a line end
+
+\newcommand{\lc}[1]{\texttt{\small #1}}
+\newcommand{\Sub}{\operatorname{Sub}}
+\newcommand{\Cat}{\mathsf{Cat}}
+\newcommand{\Asleep}{\mathsf{Asleep}}
+
+\definecolor{framegray}{RGB}{120,120,120}
+\definecolor{bgbox}{RGB}{248,248,245}
+
+\title{\bfseries Empty or Whole\\[0.3em]
+  \large The two quantifiers are one question --- and the limit that reveals}
+\author{Robin Langer}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+In the set picture of logic, $\forall$ and $\exists$ turn out to ask only a single
+question --- \emph{is this set empty?} --- once of a predicate and once of its
+complement. This note takes that observation seriously. It shows the one-question
+collapse is not a quirk of the set model but exactly the categorical
+characterisation of the quantifiers (so no, we did not quietly return to reasoning
+about individual elements); it reads off the precise expressive boundary of
+first-order logic that the collapse exposes; and it shows what the single yes/no
+becomes in Lean, where a quantifier stops being a \emph{test} and becomes a
+\emph{construction}. It is the bridge between \texttt{sleepy-cats.pdf}, which works
+with elements on purpose, and \texttt{adjoints.pdf}, which works without them.
+\end{abstract}
+
+% ===========================================================================
+\section{One question, asked twice}
+
+Work in a universe $U$ of things, and read a predicate $P$ as the set of things it
+is true of, so $P \subseteq U$. The two quantifiers, in this picture, compare $P$
+against the two \emph{extremes} of $U$ and nothing else:
+\[
+  \exists x.\,P(x) \;\equiv\; \big(P \neq \varnothing\big),
+  \qquad
+  \forall x.\,P(x) \;\equiv\; \big(P = U\big).
+\]
+Push on this and the two questions become one. ``$P = U$'' says nothing is left
+out --- that the complement $P^{c}$ is empty. So \emph{both} quantifiers are the
+same emptiness test, applied to $P$ or to its complement:
+\[
+  \exists x.\,P(x) \;=\; \text{``}P\text{ is \emph{not} empty''},
+  \qquad
+  \forall x.\,P(x) \;=\; \text{``}P^{c}\text{ \emph{is} empty''}.
+\]
+There is, at bottom, one primitive --- \emph{emptiness} --- and $\forall$ is
+$\exists$ seen through a complement:
+\[
+  \forall x.\,P(x) \;\equiv\; \neg\,\exists x.\,\neg P(x).
+\]
+This is the De~Morgan swap $\neg\forall \equiv \exists\neg$ of
+\texttt{sleepy-cats.pdf}, now explained rather than stated: the two symbols flip
+into each other under $\neg$ \emph{because they were one emptiness test all along},
+reading $P$ from the two sides.
+
+% ===========================================================================
+\section{The single bit hides a containment}
+
+A quantifier returns one bit. It would be easy to conclude the logic is thin. It is
+not, and the first reason is that the bit is almost never asked of a bare predicate.
+The thing inside is built with $\wedge, \vee, \to, \neg$ --- and ``$P = U$?'' asked
+of an \emph{implication} is a containment between two perfectly ordinary sets:
+\[
+  \forall x.\,\big(\Cat(x) \to \Asleep(x)\big) \;=\; U
+  \quad\Longleftrightarrow\quad
+  \Cat \subseteq \Asleep.
+\]
+The yes/no reports ``is it everything,'' but what it \emph{encodes} is
+$\Cat \subseteq \Asleep$ --- a relation between two middling subsets, neither empty
+nor whole. This is why ``$\subseteq$'' keeps surfacing: entailment, the ordering of
+the whole logic, is exactly a universally-quantified implication coming out
+\emph{whole}. The extremes do all the testing; the content lives in what you hand
+them to test.
+
+% ===========================================================================
+\section{``But didn't we leave the elements behind?''}
+
+Here is the worry this note exists to answer. Category theory was supposed to free
+us from reaching \emph{inside} a set to inspect its elements --- objects and arrows,
+universal properties, nothing more. Yet ``is $P$ empty or whole'' sounds like
+element-inspection smuggled back in. It is not. The emptiness test is precisely the
+\emph{point-free} characterisation of the quantifiers; the elements only reappear
+when you evaluate it in the category of sets.
+
+Three facts do the work, each replacing an element-notion by an arrow.
+
+\paragraph{Elements are arrows.} An element $a \in A$ is an arrow $\lc{1} \to A$ out
+of the terminal object (a ``point''); a general arrow $X \to A$ is a
+\emph{generalised} element. We never kept elements as a separate primitive --- we
+re-expressed them as maps.
+
+\paragraph{A predicate is a map to the truth-object.} A predicate on $U$ is a
+subobject $P \hookrightarrow U$, equivalently a single arrow $\chi_P : U \to \Omega$
+to the \textbf{subobject classifier} $\Omega$ (the ``object of truth-values''). In
+sets $\Omega = \{\bot,\top\}$ and such an arrow is just a subset of $U$. No element
+is mentioned in the definition; one arrow names the predicate.
+
+\paragraph{A quantifier is an adjoint to substitution.} Let $\pi : U \to \lc{1}$ be
+the unique map that \emph{forgets which element}. It carries a \textbf{substitution}
+operation $\pi^{*} : \Sub(\lc1) \to \Sub(U)$, defined as the \emph{preimage} along
+$\pi$ --- equivalently, precomposition of stamping functions with $\pi$:
+\[
+  \pi^{*}(S) = \pi^{-1}(S) = \{\, u \in U : \pi(u) \in S \,\},
+  \qquad\text{equivalently}\qquad
+  \pi^{*}(\chi) = \chi \circ \pi .
+\]
+Nothing is inverted; one asks only whether each element's image landed in $S$. Since
+every element maps to the single point, the result is the \emph{constant} predicate
+carrying that verdict, so $\pi^{*}\top = U$ and $\pi^{*}\bot = \varnothing$. This map
+has a left and a right adjoint, and they are the quantifiers:
+\[
+  \exists_\pi \;\dashv\; \pi^{*} \;\dashv\; \forall_\pi,
+  \qquad \Sub(\lc1) \cong \{\bot,\top\}.
+\]
+Explicitly, $\exists_\pi(P)$ is the \emph{least} $S$ with $P \subseteq \pi^{*}(S)$ and
+$\forall_\pi(P)$ the \emph{greatest} $S$ with $\pi^{*}(S) \subseteq P$; both exist
+because $\pi^{*}$, a preimage, preserves all intersections and unions. The adjunctions
+are two $\operatorname{Hom}$-set bijections,
+\[
+\begin{aligned}
+  \operatorname{Hom}\big(\exists_\pi P,\, S\big) &\cong \operatorname{Hom}\big(P,\, \pi^{*}S\big),\\[0.2em]
+  \operatorname{Hom}\big(\pi^{*}S,\, P\big) &\cong \operatorname{Hom}\big(S,\, \forall_\pi P\big),
+\end{aligned}
+\]
+and since the only arrow in $\Sub(X)$ is $\subseteq$ they collapse to
+$\exists_\pi P \le S \Leftrightarrow P \subseteq \pi^{*}S$ and
+$\pi^{*}S \subseteq P \Leftrightarrow S \le \forall_\pi P$. Each is immediate from the
+definition: for $\exists$, if $P \subseteq \pi^{*}S$ then $S$ is one of the sets
+$\exists_\pi P$ is least among, so $\exists_\pi P \le S$; conversely
+$P \subseteq \pi^{*}(\exists_\pi P) \subseteq \pi^{*}S$, using that preimage preserves
+intersections. The $\forall$ case is the mirror image, using unions. (The containments
+$P \subseteq \pi^{*}(\exists_\pi P)$ and $\pi^{*}(\forall_\pi P) \subseteq P$ are the
+unit and counit; the step-by-step is in \texttt{key.pdf}.)
+
+Now watch the ``empty or whole'' test fall out of the adjunction, with no element in
+sight. The adjoint bijections give
+\[
+\begin{aligned}
+  \forall_\pi P = \top
+   &\iff \top \le \forall_\pi P
+   \iff \pi^{*}\top \le P
+   \iff U \subseteq P
+   \iff P = U,\\[0.3em]
+  \exists_\pi P = \bot
+   &\iff \exists_\pi P \le \bot
+   \iff P \le \pi^{*}\bot
+   \iff P \subseteq \varnothing
+   \iff P = \varnothing.
+\end{aligned}
+\]
+``$P$ is whole'' and ``$P$ is empty'' are the adjunction, written out. The cats of
+\texttt{sleepy-cats.pdf} are the shadow this structure casts when you compute it in
+sets; the structure itself touches no element. (This is the same
+$\exists \dashv \text{subst} \dashv \forall$ promised at the end of
+\texttt{adjoints.pdf}, where $\times$ and $+$ were the right and left adjoints of the
+diagonal --- here substitution replaces the diagonal, and the pattern is identical.)
+
+\paragraph{Where the variable went.} Nothing was deleted, only relocated. The
+variable $x : U$ is not a loop index; it is the \emph{context} you work in --- the
+object $U$ you quantify along. ``Plug in a value'' is composing with an arrow
+$\lc1 \to U$; ``bind $x$'' is taking an adjoint along the projection that drops $U$
+from the context. Variables and elements live on, re-spelled in arrows.
+
+% ===========================================================================
+\section{Stacking: how one bit builds all of first-order logic}
+
+The second reason the logic is not thin: you iterate. With two variables a predicate
+lives on $U \times U$, and each quantifier collapses \emph{one} coordinate ---
+one emptiness-or-whole test of a \emph{fibre} --- handing back a predicate in the
+variable that remains. ``Everyone has a mother'':
+\[
+  \forall x.\; \underbrace{\exists y.\; \mathsf{Mother}(y,x)}_{\text{a new predicate on }x}
+\]
+The inner $\exists$ asks, for each $x$, ``is the set of mothers-of-$x$ nonempty?'' ---
+turning the two-place predicate into the one-place set of people who have a mother.
+The outer $\forall$ then asks whether \emph{that} set is all of $U$. Each step is
+your single test; nesting them climbs the whole expressive ladder of first-order
+logic. The per-$x$ bookkeeping --- a test of each fibre, parametrised by the
+variables still free --- is exactly the indexed (fibration) structure of the previous
+section.
+
+% ===========================================================================
+\section{The boundary this reveals}
+
+Now the sharpest payoff of the one-question view. If every quantifier can ask only
+``empty?'' or ``whole?'', then first-order logic can distinguish only
+\[
+  \varnothing, \qquad \text{nonempty}, \qquad U
+\]
+and \emph{nothing finer}. It cannot say ``\emph{most} $x$,'' ``\emph{exactly three}
+$x$,'' ``\emph{infinitely many} $x$.'' Those ask about the \emph{size} of $P$, not
+whether it is empty or everything, and they are the province of \textbf{generalised
+quantifiers} (Mostowski, Lindstr\"om), which live outside ordinary first-order logic.
+So the collapse you noticed is not a limitation to apologise for --- it is the
+\emph{definition} of first-order quantification: the two degenerate cardinality
+tests, ``at least one'' and ``no exceptions,'' and no others. Being able to name that
+boundary --- what the logic deliberately cannot see --- is worth more than any
+fluency with what it can.
+
+% ===========================================================================
+\section{What the bit becomes in Lean}
+
+One question remains: if a quantifier is an emptiness test, how does Lean prove
+$\forall n : \mathbb N,\; P(n)$, where the universe is infinite and no test can run
+to the end? It does not test. It \emph{constructs}.
+
+In the proof-\emph{relevant} world --- the one Lean lives in --- you do not ask
+whether a set is empty; you keep the proofs as data. The quantifiers become type
+constructors:
+\[
+\begin{aligned}
+  \forall x.\,P(x) &\;\rightsquigarrow\; \textstyle\prod_{x:U} P(x)
+    &&\text{(a function)},\\[0.35em]
+  \exists x.\,P(x) &\;\rightsquigarrow\; \textstyle\sum_{x:U} P(x)
+    &&\text{(a witness, paired with a proof)}.
+\end{aligned}
+\]
+A proof of $\forall n,\,P(n)$ is no longer ``the set $\{n : P(n)\}$ equals
+$\mathbb N$,'' a fact you would have to check at infinitely many points. It is a
+single \emph{term} of the function type $\prod_{n} P(n)$ --- and you build it once,
+by induction, which is how one finishes an $\mathsf{and}$ too long to write (see
+\texttt{curry-howard-dependent-types.pdf}). Dually, a proof of $\exists$ is not the
+bare bit ``nonempty''; it is an actual witness $a$ together with a proof that $a$
+works. The emptiness test is precisely what is left of these when you throw the
+proof away and keep only the yes/no. Collapse Lean's $\prod$ and $\sum$ to a single
+bit and you are back to ``whole'' and ``nonempty'' --- the set picture is the shadow,
+the construction is the substance.
+
+% ===========================================================================
+\section*{What you now have}
+\addcontentsline{toc}{section}{What you now have}
+
+\begin{itemize}[leftmargin=1.4em]
+\item There is one primitive, \emph{emptiness}. $\exists$ tests $P$; $\forall$ tests
+  $P^{c}$; $\neg$ swaps them. That is the whole of first-order quantification.
+\item The single bit is not thin: it tests predicates built from all the
+  connectives (``whole'' of an implication is $\subseteq$), and it stacks over
+  several variables, one fibre at a time, to give all of first-order logic.
+\item ``Empty or whole'' is the \emph{point-free} characterisation --- the adjunction
+  $\exists \dashv \pi^{*} \dashv \forall$ --- not a return to elements. Elements are
+  the set-model's way of computing it.
+\item First-order logic sees only $\varnothing$, nonempty, and $U$. Finer size
+  questions need generalised quantifiers.
+\item In Lean the test becomes a construction: $\forall \rightsquigarrow \prod$
+  (a function, built by induction), $\exists \rightsquigarrow \sum$ (a witness with a
+  proof). The bit is the shadow of the proof.
+\end{itemize}
+
+One sentence worth keeping word-for-word:
+\begin{quote}
+\emph{$\forall$ and $\exists$ are a single emptiness test read from two sides; in
+sets that test asks ``whole?'' and ``nonempty?'', and in Lean it stops testing and
+starts constructing.}
+\end{quote}
+
+\end{document}

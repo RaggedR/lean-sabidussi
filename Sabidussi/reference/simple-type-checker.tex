@@ -1,0 +1,282 @@
+\documentclass[11pt]{article}
+
+% ---------------------------------------------------------------------------
+%  simple-type-checker.tex
+%  A literate walk-through of stlc.py — a type checker for the simply typed
+%  lambda calculus.  Compile with: tectonic simple-type-checker.tex
+%  Requires the JuliaMono font for the code glyphs (λ → ⊢ ✓ ✗).
+% ---------------------------------------------------------------------------
+
+\usepackage[a4paper,margin=0.95in]{geometry}
+\usepackage{fontspec}
+\usepackage{fvextra}          % fancyvrb + line-breaking; renders unicode in order
+\usepackage{amssymb,amsmath}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage[colorlinks=true,linkcolor=black,urlcolor=teal,citecolor=black]{hyperref}
+
+\setmonofont{JuliaMono}[Scale=0.80]
+
+\definecolor{framegray}{RGB}{120,120,120}
+
+% Display code.  Verbatim keeps every character literally and in source order.
+\DefineVerbatimEnvironment{code}{Verbatim}{%
+  fontsize=\small, breaklines=true, breakanywhere=true,
+  frame=single, framerule=0.4pt, rulecolor=\color{framegray},
+  framesep=7pt, xleftmargin=2pt, xrightmargin=2pt}
+
+% Inline monospace (JuliaMono).  Escape _ as \_ inside.
+\newcommand{\lc}[1]{\texttt{\small #1}}
+
+% A typing / inference rule, amsmath only.
+\newcommand{\infrule}[2]{\ensuremath{\dfrac{\,#1\,}{\,#2\,}}}
+
+\title{\bfseries A Type Checker in Sixty Lines}
+\author{Robin Langer}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+This note presents a complete type checker for the simply typed
+$\lambda$-calculus --- about sixty lines of Python, reproduced in full --- and
+uses it to make one idea concrete. \emph{Type checking is structural recursion
+over the syntax of a term. It is not $\beta$-reduction: it never runs the term.}
+That is exactly why it always terminates, needs no inputs, and can pass judgement
+on every possible execution at once. The accompanying source is \texttt{stlc.py}.
+\end{abstract}
+
+% ===========================================================================
+\section{The one idea}
+
+A type checker answers ``what type does this expression have?'' by
+\emph{reading} it --- walking its syntax tree and assigning a type to each piece
+from the types of its parts. It never evaluates. Compare the two recursions that
+are easy to confuse:
+
+\begin{itemize}[leftmargin=1.4em]
+\item \textbf{Running} a term is $\beta$-reduction: apply the $\lambda$s,
+  substitute arguments, reduce. It follows the term's \emph{behaviour}, which
+  depends on inputs and may never halt.
+\item \textbf{Checking} a term walks its \emph{structure}: a finite tree, the
+  same regardless of input. It recurses only into \emph{smaller} subterms, so it
+  is guaranteed to stop.
+\end{itemize}
+
+\noindent The checker below is a direct transcription of that second recursion.
+
+% ===========================================================================
+\section{The language}
+
+Before any notation, the language in plain words. There are two forms of
+\emph{type} and three forms of \emph{term}.
+
+\medskip
+\noindent A \textbf{type} is one of:
+\begin{itemize}[leftmargin=1.4em,topsep=2pt,itemsep=1pt]
+\item a base type --- a ground type we take as given. We use two,
+  \lc{Bool} and \lc{Nat}.
+\item an arrow $A \to B$ --- the type of an \emph{action} that takes a
+  thing of type $A$ and gives back a thing of type $B$.
+\end{itemize}
+
+\noindent A \textbf{term} --- an expression you can write down --- is one of:
+\begin{itemize}[leftmargin=1.4em,topsep=2pt,itemsep=1pt]
+\item a variable $x$ --- a name;
+\item an action $\lambda x\,{:}\,A.\;\mathit{body}$;
+\item an application $f\;a$.
+\end{itemize}
+
+\noindent That is the entire language.
+
+\newpage
+\subsection*{How to read a typing rule}
+
+As the type checker works, it keeps a running \textbf{notebook of assumptions} ---
+which names currently have which types. Three symbols, each explained once and
+then reused:
+
+\begin{itemize}[leftmargin=1.4em,topsep=2pt,itemsep=1pt]
+\item $\Gamma$ (the Greek capital ``gamma'') is a name for the notebook.
+\item $\Gamma \vdash t : T$ means that $t$ has type $T$ under the assumptions in $\Gamma$.
+\item $\Gamma,\; x\,{:}\,A$ is $\Gamma$ extended with the further assumption $x : A$.
+\end{itemize}
+
+\noindent There are the three rules, one per form of term, each with its plain
+reading beneath it.
+
+\paragraph{Variableiable.}
+\[
+  \infrule{x : A \;\text{is in}\; \Gamma}{\Gamma \vdash x : A}
+\]
+If the notebook already records that $x$ has type $A$, then $x$ has type $A$.
+Nothing more than a lookup.
+
+\paragraph{Application.}
+\[
+  \infrule{\Gamma \vdash f : A \to B \qquad \Gamma \vdash a : A}
+          {\Gamma \vdash (f\,a) : B}
+\]
+If $f$ is an action of type $A \to B$, and $a$ is a thing of type $A$, then
+feeding $a$ to $f$ yields a thing of type $B$.
+
+\paragraph{Action.}
+\[
+  \infrule{\Gamma,\; x{:}A \;\vdash\; \mathit{body} : B}
+          {\Gamma \vdash (\lambda x{:}A.\,\mathit{body}) : A \to B}
+\]
+A function's type has two halves: the input type and the output type, written
+$\textit{input} \to \textit{output}$. For $\lambda x{:}A.\,\mathit{body}$ you
+already wrote the input half --- it is $A$. The output half needs to be computed
+by the type checker. That is the whole game.
+
+% ===========================================================================
+\newpage
+\section{The code}
+
+\paragraph{Types.} Each type is a tiny immutable record. \lc{Arrow} holds a
+domain (what the action eats) and a codomain (what it returns).
+\begin{code}
+class Type: pass
+
+@dataclass(frozen=True)
+class Base(Type):
+    name: str                      # e.g. Base("Bool")
+
+@dataclass(frozen=True)
+class Arrow(Type):
+    domain: Type                   # the type the action eats
+    codomain: Type                 # the type the action gives back
+\end{code}
+
+\paragraph{Terms.} The three constructors of the grammar.
+\begin{code}
+class Term: pass
+
+@dataclass(frozen=True)
+class Variable(Term):                   # x               a name
+    name: str
+
+@dataclass(frozen=True)
+class Lambda(Term):                # λ(parameter : input_type). body   — an ACTION
+    parameter: str
+    input_type: Type
+    body: Term
+
+@dataclass(frozen=True)
+class Application(Term):           # function argument                 — USE an action
+    function: Term
+    argument: Term
+\end{code}
+
+\newpage
+\paragraph{The checker.} The function \lc{infer} has one branch per term form, each a direct
+transcription of the matching typing rule. It performs no substitution and no
+reduction --- only structural recursion into subterms.
+\begin{code}
+class IllTyped(Exception): pass    # raised on a category error
+
+Context = dict[str, Type]          # the "notebook of assumptions" (Γ)
+
+def infer(gamma: Context, term: Term) -> Type:
+    # VARIABLE: a lookup, not a computation.
+    if isinstance(term, Variable):
+        if term.name not in gamma:
+            raise IllTyped(f"unbound variable '{term.name}'")
+        return gamma[term.name]
+
+    # APPLICATION (f a): the argument must fit the function's slot.
+    if isinstance(term, Application):
+        function_type = infer(gamma, term.function)
+        argument_type = infer(gamma, term.argument)
+        if not isinstance(function_type, Arrow):
+            raise IllTyped(
+                f"'{term.function}' has type {function_type}, "
+                f"which is not a function — it cannot be applied")
+        if argument_type != function_type.domain:
+            raise IllTyped(f"argument '{term.argument}' has type {argument_type}, "
+                           f"but '{term.function}' expects {function_type.domain}")
+        return function_type.codomain
+
+    # ACTION (λ): extend the context with the assumption that parameter has type input_type, then find the body's type.
+    if isinstance(term, Lambda):
+        extended = dict(gamma)                       # copy the context
+        extended[term.parameter] = term.input_type   # add  parameter : input_type
+        body_type = infer(extended, term.body)
+        return Arrow(term.input_type, body_type)
+\end{code}
+
+\paragraph{Why it terminates.} Every recursive call to \lc{infer} is on a
+strictly smaller subterm --- a \lc{Lambda}'s body, or an \lc{Application}'s
+function and argument. A term is a finite tree, so this descent cannot go on
+forever: it bottoms out at variables, which only look a name up and recurse no
+further. The checker walks the syntax, never the computation, so there is no
+loop for it to get stuck in.
+
+\newpage
+\paragraph{An example.} The \lc{signature} declares the primitive constants,
+each with a type and no implementation. A type checker needs only their types,
+never their behaviour.
+\begin{code}
+Bool = Base("Bool")
+Nat = Base("Nat")
+
+signature = {
+    "true":   Bool,
+    "false":  Bool,
+    "not":    Arrow(Bool, Bool),
+    "zero":   Nat,
+    "succ":   Arrow(Nat, Nat),
+    "iszero": Arrow(Nat, Bool),
+}
+
+# λf:Bool→Bool. λx:Bool. f (f x)
+twice = Lambda("f", Arrow(Bool, Bool),
+            Lambda("x", Bool,
+                Application(Variable("f"), Application(Variable("f"), Variable("x")))))
+\end{code}
+
+% ===========================================================================
+\section{Running the \lc{infer} function}
+
+\noindent \lc{python3 stlc.py} prints the following. First, the well-typed
+terms --- the real \lc{infer} calls and the type each returns:
+\begin{code}
+>>> infer(signature, Lambda("x", Bool, Variable("x")))
+Arrow(Bool, Bool)
+
+>>> infer(signature, Application(Variable("not"), Variable("true")))
+Bool
+
+>>> infer(signature, Application(Variable("succ"), Application(Variable("succ"), Variable("zero"))))
+Nat
+
+>>> infer(signature, Lambda("f", Arrow(Bool, Bool), Lambda("x", Bool, Application(Variable("f"), Application(Variable("f"), Variable("x"))))))
+Arrow(Arrow(Bool, Bool), Arrow(Bool, Bool))
+\end{code}
+
+\begin{code}
+The same terms in ordinary λ-notation, with the type each was given:
+
+λx:Bool. x  :  Bool → Bool
+not true  :  Bool
+succ (succ zero)  :  Nat
+λf:Bool → Bool. λx:Bool. f (f x)  :  (Bool → Bool) → Bool → Bool
+\end{code}
+
+\newpage
+\noindent Finally, the ill-typed terms, each rejected at check time:
+\begin{code}
+>>> infer(signature, Application(Variable("not"), Variable("zero")))
+IllTyped: argument 'zero' has type Nat, but 'not' expects Bool
+
+>>> infer(signature, Application(Variable("true"), Variable("false")))
+IllTyped: 'true' has type Bool, which is not a function — it cannot be applied
+
+>>> infer(signature, Variable("y"))
+IllTyped: unbound variable 'y'
+\end{code}
+
+\end{document}

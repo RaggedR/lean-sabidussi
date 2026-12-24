@@ -1,0 +1,126 @@
+BOOK — outline and source notes
+================================
+
+A working plan for the book. Each section lists the note it should be
+built from. Paths are relative to Sabidussi/reference/ unless given in
+full; set.pdf lives in another directory and is referenced by its full
+path.
+
+
+1. Set and Set^op
+-----------------
+Open with the two categories. Set: objects are sets, arrows are
+functions. Set^op: the same objects, every arrow reversed.
+
+Primary source:
+  - ~/git/gold/kg-notes/set.pdf  (source: set.tex)
+    Title: "Set". The opening chapters of the book are its table of
+    contents, in order:
+    - "Categories"            — object, arrow, composition, identity.
+    - "SetU"                  — the category of sets and functions.
+    - "The opposite category" — Set^op, defined properly.
+    Start the book here. This is the note for section 1.
+
+Supporting material:
+  - key.tex, "An element is an arrow" — an element of A is an arrow
+    1 -> A. A good way to say "objects and arrows, nothing else".
+  - adjoints.tex, "The duality, said once" — the mechanical C -> C^op
+    flip, phrased so coproduct = product in the opposite category.
+
+
+2. The monoidal structure on Set
+---------------------------------
+Product and coproduct, built from their universal properties. The point
+to make: the definitions are intrinsic. A product is characterised by
+how arrows map INTO it, a coproduct by how arrows map OUT of it, and in
+each case the object is determined up to a unique (canonical)
+isomorphism. No choice of representative is needed. Then the monoidal
+laws proper: associator, unit, and coherence.
+
+Primary source (the monoidal structure):
+  - ~/git/gold/kg-notes/set.pdf  (source: set.tex)
+    Continues directly from section 1:
+    - "Sum and product in any category" — the universal properties,
+      hence intrinsic up to canonical iso.
+    - "Sum and product are functors"    — functoriality.
+    - "Rearranging brackets"            — the associativity isomorphism.
+    - "Monoidal closure" and "Monoidal categories" — the full monoidal
+      structure, including the laws. This closes the gap the companion
+      note below leaves open.
+
+Companion (the "arrows in and arrows out" framing):
+  - adjoints.tex  /  adjoints.pdf
+    Title: "Mapping In, Mapping Out".
+    - "Product: mapping in"   — universal property of the product.
+    - "Coproduct: mapping out" — universal property of the coproduct.
+    - "...product and coproduct are adjoints of the diagonal" — the
+      deeper fact, optional for a first pass.
+    Builds both from universal properties with no appeal to elements ---
+    exactly the "intrinsic up to canonical iso" story, told from the
+    arrows-in / arrows-out angle. set.tex supplies the monoidal laws
+    that this note does not state.
+
+
+3. The typed lambda calculus
+----------------------------
+The simply-typed lambda calculus, with a running implementation.
+
+[TO EXPLAIN] Beta-reduction. Start with the untyped lambda calculus and
+its one computation rule, (λx. t) p ⇝ t[x := p], where t[x := p] is
+capture-avoiding substitution. This rule returns later as proof
+simplification (normalisation) in the Curry-Howard chapter, so introduce
+it cleanly here before the types go on.
+
+Primary source:
+  - simple-type-checker.tex  /  simple-type-checker.pdf
+    Title: "A Type Checker in Sixty Lines". Walks the language, the
+    typing rules, and the code.
+  - stlc.py
+    The type checker itself. The `infer` function is the centrepiece.
+    The .tex ends by running it on examples.
+
+
+4. The adjoint construction of forall and exists
+-------------------------------------------------
+The quantifiers as adjoints to substitution (pullback along a
+projection). Exists is the left adjoint, forall the right adjoint.
+
+Primary source:
+  - key.tex  /  key.pdf
+    Title: "The Key".
+    - "A predicate is a stamping function" — predicates as maps to the
+      truth values.
+    - "Crush, then spread" and "Squash back, two ways --- these are the
+      quantifiers".
+    - "Why those really are adjoints: the check" — the adjunction
+      verified by hand.
+
+Gentler companion, for intuition or an earlier draft:
+  - sleepy-cats.tex / sleepy-cats.pdf, "Sleepy Cats" — quantifiers as
+    closing the hidden variable in a predicate. Less machinery.
+
+
+5. Dependent types and the Curry-Howard correspondence
+-------------------------------------------------------
+Propositions as types, proofs as terms, extended to dependent types
+(Pi and Sigma), and what computation means on the proof side.
+
+Primary source:
+  - curry-howard-dependent-types.tex  /  curry-howard-dependent-types.pdf
+    The full note. Sections, in order: the one idea; the propositional
+    dictionary; computation as proof simplification; the limits of the
+    propositional story; dependent types; induction as a dependent
+    function; Prop/Type and the universe tower; where classical axioms
+    re-enter. adjoints.tex is already cited inside it as the machinery
+    behind the x/+ and forall/exists rows.
+
+
+Notes on the order
+------------------
+The dependency flow is clean. Sections 1 and 2 are one continuous read
+through set.pdf: categories, Set, Set^op, then sum/product and the
+monoidal structure. That material supplies the universal-property and
+adjoint machinery that sections 4 and 5 reuse, with adjoints.tex as the
+arrows-in / arrows-out companion. Section 3 is self-contained and could
+sit anywhere, but placing it before 5 motivates "terms have types"
+before "proofs are terms".
