@@ -1884,11 +1884,11 @@ Substitution along $\lc h$ does it. Take any predicate $\lc P : \lc{α → Prop}
 for each $\lc x$. The recursor $\lc{Eq.rec}$ turns a proof of $\lc{a = b}$ together with a proof of $\lc{P a}$
 into a proof of $\lc{P b}$:
 \[ \lc{Eq.rec} : \quad (a = b) \;\to\; P\,a \;\to\; P\,b \]
-(the motive $\lc P$ is a further, implicit argument, suppressed here). In full that motive carries a
-second argument --- the proof itself: $\lc{Eq.rec}$'s motive is $\lc{(x : α) → a = x → Prop}$, not
-$\lc{α → Prop}$. The examples below never read that proof, so they bind it to a wildcard and the motive
-collapses back to the plain predicate $\lc P$ above. This
-is Leibniz's principle. Equals may be substituted for equals, and classically it is the $J$ rule. In our case
+(the motive $\lc P$ is a further, implicit argument, suppressed here). The full motive takes the proof as well, $\lc{(x : α) → a = x → Prop}$: the result may
+depend on \emph{which} proof of \lc{a = x} you hold, not just on \lc x. That dependence on the proof is the
+$J$ rule, the full eliminator of \lc{Eq}. \emph{Substitution} is the fragment of $J$ that ignores the proof
+--- Leibniz's principle, equals may be replaced by equals --- and \lc{symm} and \lc{trans} are substitutions,
+so they bind the proof to a wildcard and keep only $\lc P : \lc{α → Prop}$. In our case
 take $\lc{P} := \lambda m.\ \lc{Vect α m}$. Then $\lc{P (0+n)}$ is the type of $\lc v$, and feeding $\lc h$ and
 $\lc v$ to $\lc{Eq.rec}$ returns a term of type $\lc{P n} = \lc{Vect α n}$. The vector is carried across the
 equation.
