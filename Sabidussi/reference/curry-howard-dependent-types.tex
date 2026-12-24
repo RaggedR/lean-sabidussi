@@ -118,7 +118,7 @@ computation & the $\lambda$-calculus, $\beta$ & a proof simplified $=$ a program
 propositional logic & simple types $\to,\times,+,1,0$ & $\to,\ \wedge,\ \vee,\ \top,\ \bot$ & \S\ref{sec:propcalc}--\ref{sec:dictionary}\\
 predicate logic & dependent types & $\forall = \Pi,\quad \exists = \Sigma$ & \S\ref{sec:predcalc},\ \S\ref{sec:deptypes}\\
 number theory & inductive types & $\mathbb{N}$,\ \ equality,\ \ induction & \S\ref{sec:deptypes}--\ref{sec:universes}\\
-algebra & quotient types & $\mathbb{Z}$,\ \ subtraction,\ \ group completion & \S\ref{sec:quotient}--\ref{sec:int-adjoint}\\
+algebra & quotient types & $\mathbb{Z}$,\ \ subtraction,\ \ group completion & \S\ref{sec:quotient}\\
 \end{tabular}}
 \smallskip
 
@@ -733,6 +733,34 @@ variable (P Q R \ctype{: Prop})
 \end{leanc}
 \noindent The Lean keyword \lc{variable} fixes \ty{P}, \ty{Q}, \ty{R} as propositions.
 
+\smallskip
+To \emph{state} a theorem is to write down a proposition. To \emph{prove} it is to exhibit a term of that
+proposition's type. Lean packages the two as one named declaration,
+\begin{leanc}
+theorem name \ctype{: proposition} := proof
+\end{leanc}
+\noindent the type to the left of \lc{:=} is the proposition claimed, and the term to its right is the proof
+inhabiting it. So checking a theorem is nothing but type-checking that term. An unnamed one is written
+\lc{example}, which Lean checks and then discards. The proof to the right of \lc{:=} may be written as a term
+directly, or built in \emph{tactic mode}, explained in section~\ref{sec:tactics}. Either way the result is one
+term.
+
+\subsection{\lc{Prop} and proof irrelevance}\label{sec:prop}
+Lean keeps every proposition in its own universe, \lc{Prop}, held apart from \lc{Type}, the universe of
+ordinary data.
+
+\lc{Prop} carries one rule that \lc{Type} does not: \textbf{proof irrelevance}. Any two proofs of the same
+proposition are definitionally equal. We care \emph{that} a statement is proved, never \emph{which} proof
+proves it. The kernel may therefore erase proofs when it compiles.
+
+The distinction turns on one question: does \emph{which} term matter? In \lc{Type} it does. \lc 0 and \lc 1
+are different data, and a function may tell them apart. In \lc{Prop} it must not, so the system forbids
+telling two proofs of a proposition apart. Terms you may inspect live in \lc{Type}. Terms you may not live in
+\lc{Prop}.
+
+A proposition is itself a type, so $\lc{Prop} : \lc{Type}$. The universe of logic sits as one term inside the
+universe of data.
+
 \subsection{True}
 $\textcolor{tysig}{\top}$ is the proposition that holds everywhere. In Lean it is \ty{True}, a type built in to
 the core library, with a single proof \tm{trivial}.
@@ -1177,48 +1205,15 @@ This is the gap. System~T computes. Proving a law about \emph{all} \lc{n} needs 
 induction sits outside the calculus, not inside it. Dependent types bring it inside, as a term
 (section~\ref{sec:induction}).
 
-% ===========================================================================
-\newpage
-\section{\texttt{rfl} in Lean}
-The recursor we wrote with Greek letters is already in Lean, under the name \lc{Nat.rec}, and Lean's
-\lc{+} is built from it. The Lean kernel --- the type checker --- carries a terminating evaluator, the
-very reduction System~T is made of. \lc{rfl} is the instruction to run it. Lean's \lc{+} recurses
-on its \emph{second} argument, so --- mirroring the \lc{add} above --- the free law is \lc{n + 0} and
-the earned one \lc{0 + n}. Watch what \lc{rfl} does with each:
-\begin{lean}
-example (n : Nat) : n + 0 = n := rfl             -- accepted
-example (n : Nat) : 0 + n = n := rfl             -- rejected
-example (n : Nat) : 0 + n = n := Nat.zero_add n  -- accepted
-\end{lean}
-Line~1: the \lc{0} lets the recursor fire, \lc{n + 0} reduces to \lc{n}, and the two sides reach the
-same normal form. \lc{rfl} is accepted. Line~2: the \emph{same equation}, but \lc{0 + n} has the
-variable \lc{n} where the recursor needs a constructor, so it is stuck --- its normal form is
-\lc{0 + n}, not \lc{n}. \lc{rfl} is rejected. Line~3: the equation is true all the same, and provable by
-induction --- here by the library lemma \lc{Nat.zero\_add}, already on the shelf.
-
-\paragraph{\lc{rfl} and \lc{Eq} are not the same thing.} \lc{Eq a b}, written \lc{a = b}, is a
-\emph{type}, the proposition ``\lc{a} equals \lc{b}''. It is broad. It can be proved many ways, by
-computation, by induction, or by rewriting. \lc{rfl} is only \emph{one} of its inhabitants, the one that
-does nothing but reduce both sides and check they coincide. So \lc{rfl} succeeds on a strictly narrower
-class than \lc{Eq} covers:
-\[ \text{\lc{a} and \lc{b} reach the same normal form} \quad\Longleftrightarrow\quad
-   \text{\lc{rfl : a = b} type checks.} \]
-Read the right-hand side carefully. It is \emph{not} ``\lc{a = b} is provable''. That is strictly
-weaker. \lc{0 + n = n} is provable, yet \lc{rfl} fails on it. Reduction is blind to the variable
-\lc{n}, and a proof is not.
-
-The definitional equality $\equiv$, ``reduces to the same normal form'', stays a \emph{judgment}. It is
-checked by running the evaluator, in Lean as in System~T, and is never itself a type. That evaluator is
-one small, \emph{decidable}, always-terminating piece of Lean, and \lc{rfl} is the instruction to run
-it. Everything around it is undecidable. Proving an \lc{Eq} that does \emph{not} reduce, like
-\lc{0 + n = n}, needs a genuine proof, found by induction or by hand, not by evaluation. So \lc{rfl} is
-the shadow that $a \equiv b$ casts into the object language. \lc{Eq} is the roomier type the shadow
-lives in. Reaching its other inhabitants, the equalities with a variable in them, is exactly the work of
-the dependent recursor of section~\ref{sec:induction}.
-
-\begin{center}
-\textcolor{red}{\textbf{TODO: Clean up this section.}}
-\end{center}
+\paragraph{Strong normalisation.} So System~T is missing two things --- a way to \emph{state} an equation as a
+proposition, and induction to \emph{prove} the ones reduction leaves open --- and both arrive with dependent
+types. It is also \emph{holding} one thing that everything ahead must preserve: System~T is \emph{strongly
+normalising}. Every term, by every reduction path, reaches a normal form in finitely many steps; the evaluator
+cannot loop (the \textbf{Total} box above). That is at once its signature and its price. The price is
+expressive --- no general recursion, no fixpoint, nothing that runs forever, so not every computable function is
+a System~T term. The payoff is logical --- because evaluation always halts, whether two terms reach the same
+normal form is \emph{decidable}: run both and compare. Everything ahead adds power without surrendering this, and
+section~\ref{sec:universes} is exactly where keeping it starts to cost something.
 
 % ===========================================================================
 \newpage
@@ -1281,7 +1276,7 @@ System~T has reaches it. Having only $\mathbb N$ costs nothing for finite data.
 
 % ===========================================================================
 \newpage
-\section{A non-Turing complete example}
+\section{A non-Turing complete example}\label{sec:nonturing}
 Every term halts, so System~T cannot loop. That is a genuine limitation, not a technicality. No System~T
 term runs forever, and Turing-completeness requires that some do. So System~T is not Turing-complete, and
 the one missing piece has a name.
@@ -1369,9 +1364,12 @@ arguments, it fires the matching method $m_i$. It passes each argument, and afte
 $T$, the result of recursing on that argument. Each body in the examples is this one rule, read off a
 different list of constructors.
 
-It always terminates. Every recursive call lands on a constructor's argument, a strictly smaller term, so
-the recursion bottoms out on the structure of the data --- the guard of section~\ref{sec:systemt}, now for
-every declared type.
+It always terminates, and this is \emph{strong normalisation} again --- the property of System~T
+(section~\ref{sec:systemt}), now holding for every declared type, not just \lc{Nat}. Every recursive call lands
+on a constructor's argument, a strictly smaller term, so the recursion bottoms out on the structure of the data.
+Inductive types are strongly normalising for the same reason System~T is, provided each constructor is
+\emph{positive}: a constructor like \lc{mk : (T → T) → T}, feeding \lc T back through an arrow, would smuggle the
+non-termination of the untyped calculus straight back in (section~\ref{sec:universes}).
 
 \subsection{Functions on inductive datatypes}
 To write a function on a new type you do not spell out the recursion. You call the recursor and supply its
@@ -1435,6 +1433,7 @@ declarations["ListNat"] = [("nil",  []), ("cons", [Ind("Nat"), Ind("ListNat")])]
 \textbf{The second phase} checks a term against those rules. It is section~\ref{sec:typed}'s \lc{infer}, the
 same structural recursion over the term --- variable, application, and abstraction exactly as before ---
 with one new branch per new term form.
+\newpage
 \begin{code}
 def constructor_args(T, c):                 # the declared argument types of c
     for name, arg_types in declarations[T]:
@@ -1627,94 +1626,50 @@ This is where the naive weight breaks. Every other rule removes the connective i
 \newpage
 \section{Dependent types}\label{sec:deptypes}
 
-A plain function type $P \to Q$ has a fixed codomain: whatever you feed in, the result
-type is the same $Q$. A \textbf{dependent function type} lets the result type
+A plain function type $P \to Q$ has a fixed codomain. A \textbf{dependent function type} lets the result type
 \emph{depend on the input value}. Write it
 \[
   \textstyle\prod_{x : A} B(x), \qquad\text{in Lean: } \lc{(x : A) → B x},
 \]
-read ``for every $x : A$, a term of $B(x)$.'' Here $\mathrm{Type}$ is the universe
-whose inhabitants are themselves types. $\mathbb N$, lists, and ordinary data all
-live in it, and section~\ref{sec:universes} makes the idea precise. So $B : A \to
-\mathrm{Type}$ is a \emph{family} of types indexed by values of $A$: it hands each
-value $a : A$ a type $B(a)$. Apply such a function to $a : A$ and you get a term of
+We write $\mathrm{Type}$ to denote the universe
+whose inhabitants are themselves types. So $B : A \to
+\mathrm{Type}$ is a \emph{family} of types indexed by values of $A$. Apply such a function to $a : A$ and you get a term of
 type $B(a)$, a type that depends on which $a$ you chose.
 
-\paragraph{Term, not element.} Say a \emph{term} of $B(a)$, never an \emph{element}. ``Element'' is the
-set word, and $a : B(a)$ is not a membership tested of something that already exists --- it is a
-\emph{judgment}, the way $a$ comes to be at all (section~\ref{sec:introelim}). We keep to ``term''
-throughout, deliberately, because by now we have learned the hard way that a type is not a set.
-
-The second fundamental dependent type pairs rather than maps. A \textbf{dependent
-pair type} (or $\Sigma$-type)
-\[
-  \textstyle\sum_{x : A} B(x)
-\]
-has terms $\langle a,\, b\rangle$ where $a : A$ \emph{and} $b : B(a)$. The novelty is
-the same one as before, moved to the second slot: the \emph{type} of $b$ is computed
-from the \emph{value} $a$ in the first slot. Choose a different $a$ and $b$ must
-inhabit a different type. An ordinary pair $A \times B$ is the flat case, where $B$
-does not look at its input.
-
-Lean renders this type in two ways, and the difference between them is the whole
-point. The plain form \lc{(x : A) × B x} is a constructor called \lc{Sigma}. The
-primed form \lc{(x : A) ×′ B x} is a second constructor, \lc{PSigma}. The prime is
-the only mark separating the two, and it is not cosmetic: \lc{Sigma} and \lc{PSigma}
-differ in what the second component is allowed to be.
-
-The case that forces the choice is the one where the second component is a proof. A
-proof of $B(a)$ is, by the correspondence of section~\ref{sec:oneidea}, a \emph{term}. It is a
-term of the type $B(a)$. So $B(a)$ is then a type whose terms are proofs. Lean has a
-name for such a type, a \emph{proposition}, and keeps every proposition in its
-own universe \lc{Prop}, held apart from the universe \lc{Type} of ordinary data such
-as $\mathbb N$ or lists. That single distinction (the subject of section~\ref{sec:universes};
-here we need only that it exists) is what divides the two constructors. \lc{Sigma}
-requires \emph{both} components to live in \lc{Type}, so it cannot hold a proof.
-\lc{PSigma} allows its second component to be a \lc{Prop}, so it can. The pair that
-packages a witness with a \emph{proof} is what the existential $\exists
-x\,.\,B(x)$ asks for. It is therefore \lc{PSigma}, the primed \lc{×′}:
-\[
-  \textstyle\sum_{x : A} B(x), \qquad\text{in Lean: } \lc{(x : A) ×′ B x}.
-\]
-
-One honest caveat. This \lc{PSigma} is the \emph{informative} existential: the witness
-$a$ is really there, and can be projected back out of the pair. Lean's own \lc{∃} is a
-stricter type, \lc{Exists}. It is proof-irrelevant, it lives in \lc{Prop}, and it
-remembers only \emph{that} a witness exists. It will not hand one back. So \lc{×′} is
-the computational cousin of \lc{∃}. The slogan ``$\Sigma$ is $\exists$'' is exact for
-the informative version and deliberately lossy for the squashed one.
-
-Each of these two dependent types specialises in two ways. Hold the family constant
-and it falls back to the non-dependent world. Let the family land in propositions and
-it becomes a quantifier. The two quantifiers are the whole point, so each gets its own
-heading.
-
-\subsection{For all}
-Let every $B(x)$ be a proposition. Then the dependent function type $\prod_{x:A} B(x)$
-\emph{is} the proposition $\forall x\,.\,B(x)$. A proof of ``for all $x$, $B(x)$'' is
-precisely a function: hand it any $a : A$ and it returns a proof of $B(a)$. Hold $B$
-constant instead, so it ignores its input, and the same type is the ordinary function
-$A \to Q$. That is implication $P \to Q$, the first row of the dictionary.
-
-\subsection{There exists}
-Let every $B(x)$ be a proposition. Then the dependent pair type $\sum_{x:A} B(x)$ is
-the proposition $\exists x\,.\,B(x)$: a witness $a$, together with a proof of $B(a)$.
-That is exactly the \lc{PSigma} built above. Hold $B$ constant and the pair collapses
-to the ordinary product $A \times B$. That is conjunction $P \wedge Q$.
-
-Laid side by side, the symmetry is total:
-
+\medskip
 \begin{center}
-\renewcommand{\arraystretch}{1.3}
-\begin{tabular}{l c l}
-non-dependent & $\longrightarrow$ & dependent\\
-\hline
-$P \to Q$ \;(implication) & & $\prod_{x:A} B(x)$ \;($\forall$)\\
-$P \times Q$ \;(conjunction) & & $\sum_{x:A} B(x)$ \;($\exists$)\\
-\end{tabular}
+\setlength{\fboxsep}{11pt}%
+\colorbox{bgyellow}{%
+\begin{minipage}{0.9\textwidth}
+Under the Curry--Howard correspondence, a function of type $\prod_{x : A} B(x)$ corresponds to a proof of the
+proposition $\forall x : A,\, B(x)$.
+\end{minipage}}
 \end{center}
+\medskip
 
-\paragraph{A type that mentions a value.} The canonical example is vectors --- lists
+A \textbf{dependent pair type} (or $\Sigma$-type) is
+\[
+  \textstyle\sum_{x : A} B(x), \qquad\text{in Lean: } \lc{(x : A) × B x}.
+\]
+We write an element of this type as $\langle a,\, b\rangle$ where $a : A$ and $b : B(a)$. The type of $b$ depends on the value of $a$.
+
+\medskip
+\begin{center}
+\setlength{\fboxsep}{11pt}%
+\colorbox{bgyellow}{%
+\begin{minipage}{0.9\textwidth}
+Under the Curry--Howard correspondence, a term of type $\sum_{x : A} B(x)$ corresponds to a proof of the
+proposition $\exists x : A,\, B(x)$.
+\end{minipage}}
+\end{center}
+\medskip
+
+A remark on the two specialisations. Hold $B$ constant and the dependent types fall back to the non-dependent
+ones: $\prod_{x:A} B(x)$ becomes implication $P \to Q$, and $\sum_{x:A} B(x)$ becomes conjunction
+$P \times Q$. Let $B$ range over propositions instead and they become the quantifiers $\forall$ and $\exists$.
+
+\subsection{Vectors of length $n$}
+The canonical example is vectors --- lists
 carrying their length \emph{in the type}:
 \begin{lean}
 inductive Vect (α : Type) : Nat → Type where
@@ -1728,123 +1683,360 @@ def replicate (a : α) : (n : Nat) → Vect α n
   | 0     => .nil
   | n + 1 => .cons a (replicate a n)
 \end{lean}
-Its type \lc{(n : Nat) → Vect α n} is a dependent function: the output type
-\lc{Vect α n} depends on the input value \lc n. A \lc{head} that refuses to run on the
-empty vector needs no runtime check --- give it type \lc{Vect α (n+1) → α} and the
-empty case is rejected at compile time, because \lc{Vect α 0} simply is not
-\lc{Vect α (n+1)}.
+\subsection{Definitional equality}\label{sec:defeq}
+One notion of sameness has been in play since System~T, unnamed. Reduction (section~\ref{sec:systemt}) sends a
+term to its normal form, and two terms are \emph{definitionally equal}, written $\lc a \equiv \lc b$, when they
+reduce to the \emph{same} normal form. Because every term strongly normalises, this is \emph{decidable}: run
+both to a normal form and compare. It is what lets us call \lc{2 + 2} and \lc 4 the same --- run the addition,
+both reach \lc 4.
 
-\paragraph{Predicates are type families; equality is inductive.} A predicate
+Definitional equality is a \emph{judgment}, not a proposition. The checker decides it by computing, from outside;
+the system holds no \emph{term} of type ``$\lc a \equiv \lc b$'', because there is no such type. That internal,
+provable equality is the \lc{Eq} type --- and it is itself a \emph{dependent} type, so the machinery this very
+section introduces is exactly what makes it possible. We build it next (section~\ref{sec:eqtype}); for the rest
+of this section the checker uses only the judgment.
+
+\subsection{Beta reduction}
+A function's result type can be an expression in its arguments. Appending two vectors adds their lengths:
+\begin{lean}
+append : Vect α m → Vect α n → Vect α (m + n)
+\end{lean}
+Give it two vectors of length $2$, say $\lc{v}, \lc{w} : \lc{Vect α 2}$. The checker substitutes
+$\lc{m}, \lc{n} := 2$ into the result type and infers $\lc{Vect α (2+2)}$, unreduced. Now use that result where
+a $\lc{Vect α 4}$ is expected:
+\begin{lean}
+def four : Vect α 4 := append v w
+\end{lean}
+The inferred type is $\lc{Vect α (2+2)}$. The declared type is $\lc{Vect α 4}$. The checker must reconcile them.
+
+Because the types now depend on data, the type checker must actually evaluate expressions to compare them.
+Checking that $\lc{Vect α (2+2)}$ and $\lc{Vect α 4}$ are the same type --- definitionally equal
+(section~\ref{sec:defeq}) --- forces the type checker to compute $2 + 2$. Computing $2 + 2$ means running the
+addition. Addition is a function, so applying it to its arguments
+is $\beta$-reduction.
+
+This is the new complexity that dependent types add. None of the previous type-checkers we implemented applied
+$\beta$-reduction, but a type checker for a dependently typed language does.
+
+\paragraph{Type-level and value-level.} This raises a worry. If the checker already ran $2+2$, what is left to
+execute? Almost everything. The line to draw is this.
+
+A term is \emph{type-level} when it appears inside a type. In \lc{Vect α (2+2)} the index $2+2$ is type-level.
+It sits to the right of a colon, as part of a type. A term is \emph{value-level} when it is the program itself.
+It is the code that runs and produces output. The same expression can be either. The $2+2$ in
+\lc{Vect α (2+2)} is type-level. The $2+2$ in \lc{def n : Nat := 2 + 2} is value-level.
+
+The checker reduces only type-level terms. It reduces them only as far as a comparison forces. It normalises
+\lc{Vect α (2+2)} to \lc{Vect α 4} to decide whether the two types are definitionally equal. It never reduces
+the value-level program. That program is not a type to be compared. It is code to be run later.
+
+So addition runs on two occasions for two reasons. At check time it runs to settle a definitional equality. At
+run time it runs in the data flow to produce answers. Same function, different purpose.
+
+Most of the program cannot be reduced at check time in any case. Anything that depends on input is not a value
+yet. A number read from the user, the contents of a file, the clock. Reduction gets stuck the moment it meets
+such an unknown. The checker proves the program well-typed. Running it is still the whole job.
+
+\clearpage
+\subsection{Strong normalisation needs three restrictions}\label{sec:universes}
+We saw that the untyped $\lambda$-calculus need not terminate --- $\Omega$ (section~\ref{sec:beta}) reduces to
+itself forever --- while the simply-typed one always halts (section~\ref{sec:typed}). That gap now matters
+directly. The checker reduces type-level terms to compare them, so for the checker to be total, every
+well-typed term must reach a normal form in finitely many steps, down \emph{every} reduction path. This is
+\textbf{strong normalisation}.
+
+Simple typing bought it outright. A dependent theory is far more expressive, and that expressiveness reopens
+three routes to a non-terminating well-typed term. Each must be closed by hand. Drop any one and strong
+normalisation fails, and with it the checker's totality and the logic's consistency.
+
+\paragraph{Recursion must be guarded.} A general fixpoint $\lc{fix} : (A \to A) \to A$ reduces
+$\lc{fix}\,f \rightsquigarrow f\,(\lc{fix}\,f)$, recursing on nothing smaller, so $\lc{fix}\,(\lambda x.\,x)$
+reduces to itself forever. Recursion is allowed only through the recursor, which fires on a constructor and
+recurses on its strictly smaller argument, so it always stops. The cost of dropping this guard is worked in
+section~\ref{sec:nonturing}.
+
+\paragraph{Universes must be stratified.} A single universe that contains itself, $\lc{Type} : \lc{Type}$,
+reopens Girard's paradox and builds a closed term of $\bot$. The fix is a tower,
+\[ \mathrm{Type}\,0 : \mathrm{Type}\,1 : \mathrm{Type}\,2 : \cdots, \]
+each universe inhabiting the next. The checker closes this in code in section~\ref{sec:univchecker}.
+
+\paragraph{Inductive types must be strictly positive.} A negative occurrence --- the type recurring to the
+\emph{left} of an arrow, as in \lc{Bad} with constructor $\lc{mk} : (\lc{Bad} \to \lc{Bad}) \to \lc{Bad}$ ---
+lets you rebuild a fixpoint and loop again. Forbidding it is the positivity condition the kernel checks
+(section~\ref{sec:fullchecker}).
+
+Each restriction removes one route to a loop. Together they buy strong normalisation, and with it consistency.
+$\bot$ is the inductive type with no constructor, so it has no normal form, so no closed term reduces to one
+(section~\ref{sec:fullchecker}).
+
+% ===========================================================================
+\newpage
+\section{The \lc{Eq} type}\label{sec:eqtype}
+System~T and the inductive types that followed (section~\ref{sec:geninduction}) are both \emph{strongly
+normalising}: every term reduces to a normal form. Yet in neither could we \emph{say} so from inside.
+``\lc{n + 0} reduces to \lc n'', ``two terms share a normal form'' --- these were statements we made \emph{about}
+the system, from the outside, in the metalanguage. The system itself held no term, and no type, asserting that
+two expressions are equal. There was reduction, and there was normalisation, but there was no equality.
+
+\begin{center}
+\setlength{\fboxsep}{11pt}%
+\colorbox{bgyellow}{%
+\begin{minipage}{0.9\textwidth}
+Dependent types change this. Because \lc{Eq} is a \emph{dependent} inductive type --- a family indexed by the
+two values being compared --- equality becomes a \emph{proposition inside the system}: \lc{a = b} is now a type,
+and its proofs are terms. What was a meta-statement \emph{about} the system becomes a statement provable
+\emph{within} it. That internalisation of equality is what \lc{Eq} is for, and it is why \lc{Eq} could not come
+before dependent types: it \emph{is} one.
+\end{minipage}}
+\end{center}
+
+A predicate
 $P$ on $A$ is a map \lc{A → Prop} --- precisely a family of (proof-)types indexed by
-$A$. Even equality is not built in: it is an inductive family with a single
+$A$. Equality is one such family. It is an inductive type with a single
 constructor,
 \begin{lean}
 inductive Eq {α : Type} : α → α → Prop where
   | refl (a : α) : Eq a a
 \end{lean}
-The only way to \emph{build} a proof of \lc{Eq a b} is \lc{refl}, which demands the two
-sides be the same. So a proof of an equation is, at bottom, the witness that both sides
-compute to a common normal form --- Curry--Howard's ``computation'' clause doing visible
-work.
+The only way to \emph{build} a proof of \lc{Eq a b} is \lc{refl}, and \lc{refl} demands the two sides be
+\emph{the same}. The same means definitionally equal --- both reduce to one common normal form. So a proof of
+an equation is, at bottom, the witness that its two sides compute to a single normal form. Curry--Howard's
+``computation'' clause doing visible work. What \lc{refl} can and cannot close is the subject of the next
+section.
 
-\paragraph{Using an equation is substitution.} \lc{refl} is the \emph{introduction} rule. The
-\emph{elimination} rule answers the harder question --- what it \emph{means} for \lc a and \lc b to be
-equal. It is Leibniz's: equals may be substituted for equals. From a proof of \lc{a = b} you may
-replace \lc a by \lc b in \emph{any} statement, and that interchangeability is exactly what equality
-\emph{is} --- the indiscernibility of identicals. That substitution is the recursor \lc{Eq.rec}, the
-$J$ rule, and it is precisely what \lc{rw} performs: every \lc{rw}, and every \lc{calc} step, in this
-note is this one rule firing. So \lc{Eq} is one more inductive type of the familiar shape ---
-\emph{build} it with \lc{refl}, \emph{use} it by substituting --- and its two faces coincide: \lc a and
-\lc b joined by a construction (\lc{refl}), and \lc a and \lc b interchangeable everywhere (Leibniz).
+% ===========================================================================
+\newpage
+\section{\texttt{rfl} in Lean}
+We built \lc{Eq} in section~\ref{sec:eqtype}; its simplest proof is \lc{rfl}. \lc{rfl} is the instruction to run
+the evaluator of section~\ref{sec:systemt}: reduce both sides to a normal form and check they coincide. So some
+equations are free and others are not, and computation decides which.
+
+Addition recurses on its second argument, so \lc{n + 0} reduces to \lc n on the nose; the two sides of
+\lc{n + 0 = n} already share a normal form, and \lc{rfl} closes it outright:
+\begin{lean}
+theorem add_zero (n : Nat) : n + 0 = n := rfl
+\end{lean}
+Its mirror does not close. \lc{0 + n} is stuck --- the recursion waits on the variable \lc n, not a numeral, so
+nothing fires. \lc{0 + n} and \lc n are \emph{different} normal forms, \lc{rfl} cannot close \lc{0 + n = n}, and
+the equation holds all the same --- provable, but by induction (section~\ref{sec:induction}), not by computation.
+
+\paragraph{\lc{rfl} and \lc{Eq} are not the same thing.} \lc{Eq a b}, written \lc{a = b}, is a
+\emph{type}, the proposition ``\lc{a} equals \lc{b}''. It is broad. It can be proved many ways, by
+computation, by induction, or by rewriting. \lc{rfl} is only \emph{one} of its inhabitants, the one that
+does nothing but reduce both sides and check they coincide. So \lc{rfl} succeeds on a strictly narrower
+class than \lc{Eq} covers:
+\[ \text{\lc{a} and \lc{b} reach the same normal form} \quad\Longleftrightarrow\quad
+   \text{\lc{rfl : a = b} type checks.} \]
+Read the right-hand side carefully. It is \emph{not} ``\lc{a = b} is provable''. That is strictly
+weaker. \lc{0 + n = n} is provable, yet \lc{rfl} fails on it. Reduction is blind to the variable
+\lc{n}, and a proof is not.
+
+The definitional equality $\equiv$ of section~\ref{sec:defeq} --- ``reduces to the same normal form'' --- is a
+\emph{judgment}, decided by the evaluator, never itself a type. \lc{rfl} is the instruction to run that
+evaluator: one small, \emph{decidable}, always-terminating piece of Lean, while everything around it is
+undecidable. Proving an \lc{Eq} that does \emph{not} reduce, like
+\lc{0 + n = n}, needs a genuine proof, found by induction or by hand, not by evaluation. So \lc{rfl} is
+the shadow that $a \equiv b$ casts into the object language. \lc{Eq} is the roomier type the shadow
+lives in. Reaching its other inhabitants, the equalities with a variable in them, is exactly the work of
+the dependent recursor of section~\ref{sec:induction}.
+
+\lc{refl} \emph{builds} an equation. To \emph{use} one --- to carry a term from one side to the other --- needs
+the eliminator \lc{Eq.rec}, and \lc{Eq.rec} needs a \emph{motive}. We meet the motive first
+(section~\ref{sec:motive}), then the eliminator (section~\ref{sec:eqrec}).
+
+% ===========================================================================
+\newpage
+\section{Motives}\label{sec:motive}
+The recursor of section~\ref{sec:geninduction} turned a value of type $T$ into a result of some fixed type $C$.
+That result type is the recursor's \emph{motive}. While $C$ is one fixed type the recursor is an ordinary fold.
+Every value of $T$ yields a result of the same type.
+
+Dependent types lift that restriction. The result type may now \emph{vary} with the value eliminated. The
+motive is then not one type but a function, sending each value to its own result type.
+
+Take the motive for a proof. To prove $\lc{0 + n = n}$ for every \lc n, read the claim as a function of \lc n,
+with the value left as a blank to be filled:
+\[ \lc{motive} := \lc{fun n => (0 + n = n)}. \]
+Feed it \lc 0 and it returns the claim at zero, $\lc{0 + 0 = 0}$. Feed it \lc 5 and it returns $\lc{0 + 5 = 5}$.
+The motive is the claim, waiting for a number.
+
+Each output here is a proposition --- the \lc{=} is the \lc{Eq} type just built in section~\ref{sec:eqtype} ---
+and a proposition is a term of \lc{Prop} (section~\ref{sec:prop}), the universe of propositions met earlier.
+So this motive is a function from numbers to propositions,
+\[ \lc{motive} : \lc{Nat} \to \lc{Prop}. \]
+A number goes in, a proposition comes out. Running the recursor against it proves $\lc{0 + n = n}$ for every
+\lc n. That is induction, and section~\ref{sec:induction} runs it.
+
+% ===========================================================================
+\newpage
+\section{Using an equation: \lc{symm} and \lc{trans}}\label{sec:eqrec}
+\lc{refl} is the \emph{introduction} rule. It builds a proof. The
+\emph{elimination} rule says what you may \emph{do} with a proof once you hold it. Here it is, on an example.
+
+Suppose we have proved $\lc{h} : \lc{0 + n = n}$ --- the equation \lc{refl} could not give us --- and we hold a
+vector $\lc{v} : \lc{Vect α (0+n)}$. We want to use $\lc v$ where a $\lc{Vect α n}$ is expected. To the checker
+those two types are \emph{different}, because $\lc{0+n}$ does not reduce to $\lc n$. Only $\lc h$ relates them.
+On the beta-reduction page $\lc{Vect α (2+2)}$ and $\lc{Vect α 4}$ were bridged by computation --- the checker
+ran $2+2$ to $4$. Here computation does nothing. A proof must.
+
+Substitution along $\lc h$ does it. Take any predicate $\lc P : \lc{α → Prop}$. This $\lc P$ is the
+\emph{motive} (section~\ref{sec:motive}), here a family of propositions --- one proposition $\lc{P x}$
+for each $\lc x$. The recursor $\lc{Eq.rec}$ turns a proof of $\lc{a = b}$ together with a proof of $\lc{P a}$
+into a proof of $\lc{P b}$:
+\[ \lc{Eq.rec} : \quad (a = b) \;\to\; P\,a \;\to\; P\,b \]
+(the motive $\lc P$ is a further, implicit argument, suppressed here). In full that motive carries a
+second argument --- the proof itself: $\lc{Eq.rec}$'s motive is $\lc{(x : α) → a = x → Prop}$, not
+$\lc{α → Prop}$. The examples below never read that proof, so they bind it to a wildcard and the motive
+collapses back to the plain predicate $\lc P$ above. This
+is Leibniz's principle. Equals may be substituted for equals, and classically it is the $J$ rule. In our case
+take $\lc{P} := \lambda m.\ \lc{Vect α m}$. Then $\lc{P (0+n)}$ is the type of $\lc v$, and feeding $\lc h$ and
+$\lc v$ to $\lc{Eq.rec}$ returns a term of type $\lc{P n} = \lc{Vect α n}$. The vector is carried across the
+equation.
+
+$\lc{Eq.rec}$ is the \emph{consumer}. It is the eliminator of the \lc{Eq} type --- the term that uses up a proof
+\lc{refl} produced, just as every inductive type's recursor consumes what its constructors build. It is a term,
+and type-checking sees it.
+
+\newpage
+Take \lc{Eq.rec} at its simplest. Equality is an \emph{equivalence relation}: reflexive, symmetric, and
+transitive. Reflexivity needs nothing from the eliminator --- \lc{a = a} is closed by \lc{refl} alone, the
+constructor, consuming no proof. The other two are the first genuine uses of the consumer. Each is a single
+\lc{Eq.rec} against a \lc{refl} base, with a motive that is a plain predicate \lc{α → Prop}, and nothing more.
+\begin{lean}
+theorem symm {a b : α} (h : a = b) : b = a :=
+  Eq.rec (motive := fun x _ => x = a) rfl h
+\end{lean}
+The input is \lc h, a proof that \lc{a = b}, and a proof of a proposition about \lc a. \lc{Eq.rec} turns it into
+a proof of a proposition about \lc b. Here \lc P is the motive, and \lc{P x} is \lc{x = a}. So
+\begin{itemize}[leftmargin=1.4em]
+\item \lc{P a} is \lc{a = a}, which is \lc{refl}.
+\item \lc{P b} is \lc{b = a}, what we are looking for.
+\end{itemize}
+
+\paragraph{The implicit inputs.} Only two arguments are explicit: the base \lc{rfl} and the equation \lc h.
+The rest are implicit. The type \lc α is inferred, and so are the two sides of \lc h, \lc a and \lc b. Lean reads
+\lc a from the goal. It reads \lc b off the type of \lc h, which is \lc{a = b}. So \lc b is never written. It
+arrives inside \lc h. The motive is implicit too, but Lean cannot infer it from \lc{rfl} and \lc h alone, so we
+pin it by hand with \lc{(motive := ...)}.
+
+Now \lc{trans}, the mirror image.
+\begin{lean}
+theorem trans {a b c : α} (h₁ : a = b) (h₂ : b = c) : a = c :=
+  Eq.rec (motive := fun x _ => a = x) h₁ h₂
+\end{lean}
+This time the input is \lc{h₂}, a proof that \lc{b = c}, and a proof of a proposition about \lc b. \lc{Eq.rec}
+turns it into a proof of a proposition about \lc c. Here \lc Q is the motive, and \lc{Q x} is \lc{a = x}. So
+\begin{itemize}[leftmargin=1.4em]
+\item \lc{Q b} is \lc{a = b}, which is \lc{h₁}.
+\item \lc{Q c} is \lc{a = c}, what we are looking for.
+\end{itemize}
+
+\paragraph{The implicit inputs.} The pattern repeats, but watch which equation is consumed. Here \lc{Eq.rec}
+runs on \lc{h₂}, of type \lc{b = c}. The base is taken at the left side \lc b. So the base must prove \lc{a = b},
+which is \lc{h₁}. The result lands at the right side \lc c. So it is \lc{a = c}. The two explicit inputs are
+\lc{h₁} and \lc{h₂}. The implicit ones are \lc α, the two sides \lc b and \lc c, and the motive, which once more
+we pin by hand.
+
+So $\lc{Eq}$ is one more inductive type of the familiar shape. \lc{refl} builds it. \lc{Eq.rec} consumes it.
+Each proof here is a bare term, written out in full. Section~\ref{sec:tactics} shows the shorthand that writes
+these terms for you.
 
 % ===========================================================================
 \newpage
 \section{Induction is a dependent function}\label{sec:induction}
 
-This reframing pays off immediately. Consider proving $\forall n,\; 0 + n = n$ in Lean.
-First, a telling asymmetry. The \emph{mirror} statement \lc{n + 0 = n} is true
-\emph{by computation alone}:
+Induction is not a separate principle. It is \emph{function application}. The natural numbers' recursor, at the
+motive our proof needs, has the dependent type
 \begin{lean}
-theorem add_zero (n : Nat) : n + 0 = n := rfl
+Nat.rec : {motive : Nat → Prop} →
+  motive 0 →                                -- base case
+  ((k : Nat) → motive k → motive (k+1)) →   -- step
+  (n : Nat) → motive n                      -- conclusion
 \end{lean}
-because \lc{Nat.add} recurses on its \emph{second} argument, so \lc{n + 0} reduces to
-\lc n on the nose and \lc{rfl} (reflexivity) closes it. But \lc{0 + n} does \emph{not}
-reduce --- the recursion is stuck on a variable --- so the symmetric-looking claim
-genuinely needs induction:
+Its motive (section~\ref{sec:motive}) is the family \lc{motive : Nat → Prop}. Feed \lc{Nat.rec} a proof of
+the base case \lc{motive 0} and a proof of the step \lc{motive k → motive (k+1)}, and it returns \lc{motive n}
+for \emph{every} \lc n.
+
+\paragraph{The proof.} Now we can close $\lc{0 + n = n}$, the equation section~\ref{sec:eqtype} flagged as
+beyond \lc{refl}. Feed \lc{Nat.rec} the motive \lc{fun n => 0 + n = n}, a base, and a step --- a bare term, no
+tactics:
+\begin{lean}
+theorem zero_add (n : Nat) : 0 + n = n :=
+  Nat.rec (motive := fun n => 0 + n = n)
+    rfl                                 -- base: 0 + 0 = 0
+    (fun k ih => congrArg Nat.succ ih)  -- step: 0 + (k+1) = k+1
+    n
+\end{lean}
+The two arguments between the motive and \lc n are the two \emph{holes} the recursor opens, one per \lc{Nat}
+constructor (section~\ref{sec:fourtypes}), so the proof \emph{branches}, just as De Morgan did in
+section~\ref{sec:em}. Their types are
+\[ {\vdash}\ 0 + 0 = 0 \qquad\text{and}\qquad
+   k : \lc{Nat},\ ih : 0 + k = k\ \ {\vdash}\ \ 0 + (k+1) = k+1. \]
+The base closes by computation: \lc{0 + 0} reduces to \lc 0, so \lc{rfl}. The step is the earned link. Because
+\lc{+} recurses on its second argument, \lc{0 + (k+1)} reduces to \lc{(0 + k) + 1} on the nose, so the goal
+\lc{0 + (k+1) = k+1} is, up to computation, \lc{(0 + k) + 1 = k + 1}. The hypothesis \lc{ih : 0 + k = k} says
+\lc{0 + k} is \lc k; applying \lc{succ} to both sides is exactly \lc{congrArg Nat.succ ih}, itself a one-line
+\lc{Eq.rec} (section~\ref{sec:eqrec}). That \lc{ih} is the proof of \lc{motive k} the recursor hands you --- the
+step's own argument, exactly the \lc{motive k → motive (k+1)} above. The whole thing is core Lean, no imports,
+and the kernel accepts it. A proposition is the type, the proof is the term, the cases are its holes, and a
+machine checks the finished tree. That is a proof in Lean.
+
+\paragraph{More generally.} The motive here landed in \lc{Prop}, and \lc{Nat.rec} returned a \emph{proof}. The
+same recursor returns \emph{data} when the motive lands in \lc{Type}. Take
+\[ \lc{motive} := \lc{fun n => Vect α n} \ :\ \lc{Nat} \to \lc{Type}, \]
+sending each \lc n to the type of length-\lc n vectors (section~\ref{sec:deptypes}). The base is
+\lc{.nil : Vect α 0}, the step carries a \lc{Vect α k} to \lc{.cons a} of it in \lc{Vect α (k+1)}, and
+\lc{Nat.rec} returns a \lc{Vect α n} for every \lc n. That is \lc{replicate} from section~\ref{sec:deptypes}.
+A proof when the motive lands in \lc{Prop}, data when it lands in \lc{Type}. Induction over \lc{Nat} and
+\lc{fold} over a list are the one recursor. Its full motive type is \lc{Nat → Sort u}, where \lc{Sort u} is the
+universes \lc{Prop} and \lc{Type} gathered under one name (the tower of section~\ref{sec:universes}).
+
+% ===========================================================================
+\newpage
+\section{Tactics}\label{sec:tactics}
+A proof is a term (section~\ref{sec:dictionary}). Every proof so far has been one, written out in full --- \lc{symm}
+and \lc{trans} as \lc{Eq.rec} terms (section~\ref{sec:eqrec}), \lc{zero\_add} as a \lc{Nat.rec} term
+(section~\ref{sec:induction}). For a short proof that is bearable. For a long one it is not, so Lean lets you
+\emph{build} the term step by step instead. That is tactic mode.
+
+What you work on is the \emph{goal}. A goal is the proposition still to be proved, together with the hypotheses
+in scope, written $\Gamma \vdash G$ as in the derivations earlier. A \emph{tactic} is an instruction that
+transforms the goal. It either closes the goal outright or replaces it with one or more simpler goals. The
+keyword \lc{by} enters tactic mode. You then apply tactics in sequence, each acting on the goal the previous one
+left, until no goal remains. At that point Lean has assembled a complete proof term, and that term is what the
+declaration holds.
+
+So \lc{:= proof} and \lc{:= by ...} are two routes to the \emph{same} term. The first writes it. The second
+grows it backwards from the goal. The logic is untouched. Tactic mode is a way of constructing the term, never a
+second kind of proof.
+
+\paragraph{The same proofs, grown by tactics.} Two tactics do the work we just did by hand: \lc{rw}, which
+rewrites along an equation, and \lc{induction}, which applies a recursor. Each fires the eliminator we wrote out
+and assembles the term for you.
+
+Take \lc{symm}. Given \lc{h : a = b}, the step \lc{rw [h]} rewrites \lc a to \lc b in the goal \lc{b = a},
+leaving \lc{b = b}, which \lc{rw} closes with \lc{rfl}:
+\begin{lean}
+theorem symm {a b : α} (h : a = b) : b = a := by
+  rw [h]
+\end{lean}
+One symbol, \lc{rw [h]}, stands in for the whole \lc{Eq.rec} term of section~\ref{sec:eqrec}. To build it,
+\lc{rw} reads where the rewrite lands to form the motive $\lc P$, applies the one eliminator $\lc{Eq.rec}$ to
+\lc h, and hands back the rewritten goal. So \lc{rw} is not a second way to eliminate \lc{Eq}. It fires the one
+eliminator and assembles the term.
+
+Take \lc{zero\_add}. The \lc{induction} tactic fires \lc{Nat.rec}, opening the same two holes, and \lc{rw}
+closes each:
 \begin{lean}
 theorem zero_add (n : Nat) : 0 + n = n := by
   induction n with
   | zero       => rfl
   | succ k ih  => rw [Nat.add_succ, ih]
 \end{lean}
-The two cases are the two \emph{holes} the recursor opens. A \lc{Nat} has two constructors
-(section~\ref{sec:fourtypes}), so the proof \emph{branches} --- just as De Morgan did in
-section~\ref{sec:em}. Their goals are
-\[ {\vdash}\ 0 + 0 = 0 \qquad\text{and}\qquad
-   k : \lc{Nat},\ ih : 0 + k = k\ \ {\vdash}\ \ 0 + (k+1) = k+1. \]
-The base hole closes by computation, \lc{rfl}. The step hole is a two-link equality chain: the first
-\lc{rw} turns $0 + (k+1)$ into $(0 + k)+1$, and the second, by the hypothesis $ih$, turns $0 + k$ into
-$k$, reaching $k+1 = k+1$. That $ih$ is a proof the recursor hands you --- a proof passed as an
-argument. The whole thing is core Lean, no imports, and the kernel accepts it. Point at these five
-lines: a proposition is the type, the proof is the term, the cases are its holes, and a machine checks
-the finished tree. That is a proof in Lean.
-
-What \emph{is} that \lc{induction} tactic? It is function application. The natural
-numbers' recursor has the dependent type
-\begin{lean}
-Nat.rec : {motive : Nat → Sort u} →
-  motive 0 →                                -- base case
-  ((k : Nat) → motive k → motive (k+1)) →   -- step
-  (n : Nat) → motive n                      -- conclusion
-\end{lean}
-The \lc{motive} is the type family you are proving --- here
-\lc{motive := fun n => 0 + n = n}. Feed \lc{Nat.rec} a proof of the base case
-\lc{motive 0} and a proof of the step \lc{motive k → motive (k+1)}, and it returns a
-proof of \lc{motive n} for \emph{every} \lc n. Mathematical induction and
-structural recursion are one dependent function, read in the two dialects of
-Curry--Howard. Induction over the naturals and \lc{fold} over a list are the same
-construct; the only difference is whether the return type is a \lc{Prop} or ordinary
-data.
-
-% ===========================================================================
-\newpage
-\section{Prop, Type, and the universe tower}\label{sec:universes}
-
-If types contain terms, and types are themselves things, then types need types.
-$\mathbb N : \mathrm{Type}$. But $\mathrm{Type} : \mathrm{Type}$ reopens Russell's
-paradox (the type of all types that\dots). The fix is a tower,
-\[
-  \mathrm{Type}\,0 : \mathrm{Type}\,1 : \mathrm{Type}\,2 : \cdots,
-\]
-each universe inhabiting the next. Lean adds one distinguished universe at the bottom,
-\lc{Prop}, reserved for propositions. It carries one extra rule that data universes do
-not: \textbf{proof irrelevance} --- any two proofs of the same \lc{Prop} are
-definitionally equal. Mathematically this says what we always assumed: we care
-\emph{that} a statement is proved, never \emph{which} proof we used. Computationally it
-lets the kernel erase proofs entirely when it compiles code.
-
-\paragraph{Which universe, and why two.} The whole difference between the two universes is one
-question: does \emph{which} term matter? In \lc{Type} it does --- \lc{0} and \lc{1} are different
-data, and a function may tell them apart. In \lc{Prop} it must not. That is proof irrelevance read
-from the other side --- a proof may never leak into the answer it justifies, so the system forbids
-telling the proofs of a proposition apart. Terms you may inspect live in \lc{Type}. Terms you may not
-live in \lc{Prop}. To place a given $A$, ask that question --- or ask Lean, which infers it.
-
-And one fact about the tower, said plainly. A proposition \emph{is} a type --- its terms are its
-proofs --- so the type of all propositions is itself a type: $\lc{Prop} : \lc{Type}$. The universe of
-logic sits as a single term inside the bottom universe of data. From \lc{Type}'s vantage, logic is one
-more piece of data.
-
-Assemble the pieces and you have the system under Lean:
-\begin{quote}
-dependent functions ($\prod$) \;$+$\; inductive types (data, connectives,
-induction) \;$+$\; a universe hierarchy with \lc{Prop} \;$=$\; the
-\textbf{Calculus of Inductive Constructions}.
-\end{quote}
-Every definition and every theorem is, underneath, a term in this calculus. \lc{def}
-and \lc{theorem} are the \emph{same} keyword wearing different clothes: both elaborate a
-term and ask the kernel to confirm its type. ``Machine-checked'' means exactly that the
-kernel re-ran the type-check.
+The \lc{zero} hole is \lc{rfl}, as before. In the \lc{succ} hole the first \lc{rw} uses \lc{Nat.add\_succ}, the
+equation $\lc{a + (b+1)} = \lc{(a+b)+1}$ --- the reduction we leaned on by hand --- and the second \lc{rw}, by
+\lc{ih}, turns \lc{0 + k} into \lc k. This is the \lc{Nat.rec} term of section~\ref{sec:induction}, grown
+backwards from the goal. Same term, less typing.
 
 % ===========================================================================
 \newpage
@@ -1909,7 +2101,8 @@ conversion, and therefore type checking, is decidable --- and that halting is th
 dependent functions $\Pi$, a universe, $\mathbb N$ with its dependent recursor, and \lc{Eq} with
 \lc{refl}, in about the length of \texttt{systemt\_ind.py}. It is \emph{not} the Lean kernel. It takes the
 toy $\lc{Type} : \lc{Type}$, inconsistent by Girard --- the honest fix is the universe hierarchy of
-section~\ref{sec:universes}. It omits the general inductive scheme, proof irrelevance, and quotients. None
+section~\ref{sec:universes}, built as code in section~\ref{sec:univchecker}. It omits the general inductive
+scheme, proof irrelevance, and quotients. None
 of those change the idea. The idea is the one line: to check a dependent type, run it.
 
 \medskip
@@ -1988,7 +2181,8 @@ expressive proves its own consistency. The hand-waving is therefore irreducible,
 left out of laziness --- and the most a foundation can do is make it \emph{small and named}. This toy even
 marks the landmines: it takes $\lc{Type} : \lc{Type}$, which Girard's paradox makes inconsistent, and it
 trusts strict positivity. The real kernel stratifies the universes and checks positivity for exactly this
-reason --- to keep strong normalisation, and with it consistency. Trust rests there: on strong
+reason --- to keep strong normalisation, and with it consistency (section~\ref{sec:univchecker} builds that
+stratification, and the toy there rejects the very move this one accepts). Trust rests there: on strong
 normalisation, a short list of axioms, and a small kernel. Knowing precisely where it rests is the most any
 foundation offers.
 \end{minipage}}
@@ -2004,6 +2198,178 @@ little stronger than Peano arithmetic proves it, and (by Gentzen) Peano arithmet
 the cost is far higher: its strong normalisation needs a set theory with \emph{inaccessible cardinals},
 roughly one per universe level. CIC proves System~T's normalisation without effort, and cannot prove its
 own. Each system's consistency is certified one rung up a tower that, by G\"odel, has no top.
+
+% ===========================================================================
+\newpage
+\section{Closing the universe: the hierarchy}\label{sec:univchecker}
+The last checker left one landmine unpatched, and it is fatal. $\lc{Type} : \lc{Type}$. A universe that
+contains itself reopens Girard's paradox: the system then builds a closed term of $\bot$, so it proves
+\emph{everything}. It looked healthy only because nobody writes the paradox term. Section~\ref{sec:universes}
+named the fix in words. Here it is in code, and it is one line.
+
+\paragraph{Stratification.} \lc{Type} is not a single universe but a tower
+$\mathrm{Type}\,0 : \mathrm{Type}\,1 : \mathrm{Type}\,2 : \cdots$, each inhabiting the next. So a universe
+carries its level, and the rule that types it climbs by one:
+\begin{code}
+if isinstance(term, U):   return VU(term.level + 1)      # Type i : Type (i+1)
+\end{code}
+That single $+1$ --- where the previous checker returned the \emph{same} universe --- is the whole of the
+consistency fix. The paradox is a large, intricate term, but it has a first step: forming a type that
+quantifies over all types and lands back in the same universe. Stratification makes that step ill-typed, and
+the monster is unreachable without ever reasoning about the monster.
+
+\paragraph{Predicative $\prod$.} One further rule must not leak. A function space may not sit \emph{below}
+either of its parts, or the self-reference sneaks back in through the codomain. So $\prod$ lands at the
+\emph{maximum} of the two levels:
+\[ \frac{A : \mathrm{Type}\,i \qquad B : \mathrm{Type}\,j}
+        {\big(\Pi(x{:}A)\,B\big) : \mathrm{Type}\,(\max\,i\,j)} \]
+This is what ``predicative'' means: the function type never lives lower than the types it quantifies over.
+With it, forming $\Pi(A{:}\mathrm{Type}\,i)\,(\dots)$ and claiming the result back in $\mathrm{Type}\,i$ fails.
+
+\paragraph{What changed, and what did not.} Nothing else. The same $\Pi(n{:}\mathbb N),\,0+n=n$ still checks,
+now on a consistent foundation. And the move the previous toy \emph{accepted}, $\mathrm{Type}\,0 :
+\mathrm{Type}\,0$, the companion \texttt{deptypes\_univ.py} now rejects --- the two run side by side confirm
+it. What this does \emph{not} add is \lc{Prop} or proof irrelevance. Propositions stay types, in the
+Curry--Howard discipline. The next two checkers live on exactly that.
+
+% ===========================================================================
+\newpage
+\section{Dependent pairs: $\Sigma$}\label{sec:sigmachecker}
+The contents page promised $\exists = \Sigma$. Yet no checker so far has a $\Sigma$. The omission is not
+taste --- it is a limit of the inductive scheme, and worth seeing.
+
+\paragraph{Why it was missing.} The scheme gives a constructor a \emph{flat} list of argument types: a later
+argument cannot mention an earlier one. But the pair constructor is exactly that forbidden shape,
+\[ \lc{mk} : (x : A)\,(y : B\,x) \to \Sigma(x{:}A)\,B, \]
+where the second component's \emph{type} $B\,x$ depends on the first component $x$. \lc{Eq} slipped past this
+by being hand-wired with its own eliminator. $\Sigma$ is added the same way --- a primitive beside $\prod$,
+as textbook Martin-L\"of type theory has it.
+
+\paragraph{Dual to $\prod$.} $\prod$ is the dependent \emph{function} space; $\Sigma$ is the dependent
+\emph{pair} space; both obey the same predicative level rule. The pair is a \emph{checked} form, like
+$\lambda$ --- you cannot synthesise its type, you push one in --- and the second component is checked against
+$B$ with the first substituted:
+\begin{code}
+if isinstance(term, Pair):                   # (a, b)  checked against  Σ(x:A) B
+    check(ctx, env, term.a, want.dom)
+    check(ctx, env, term.b, inst(want.clo, ev(env, term.a)))   # B[a] sees a
+\end{code}
+Projections \lc{fst} and \lc{snd} take it apart, with the dependent $\lc{snd}\,p : B[\lc{fst}\,p]$.
+
+\paragraph{The payoff: every connective, for free.} With $\Sigma$, and the \lc{Bool} and \lc{Empty} the
+scheme already declares, the rest of the logic needs no new primitive:
+\[
+\begin{array}{ll}
+  A \wedge B \;:=\; \Sigma(\_{:}A)\,B & \text{(a plain pair)}\\[2pt]
+  \exists\,x,\,P\,x \;:=\; \Sigma(x{:}A)\,P\,x & \text{(a witness paired with its proof)}\\[2pt]
+  A \vee B \;:=\; \Sigma(b{:}\lc{Bool})\,\big(\lc{Bool.rec}\,b\,A\,B\big) & \text{(a tag paired with the tagged value)}\\[2pt]
+  \neg A \;:=\; A \to \bot, \quad \bot := \lc{Empty} & \text{(the empty inductive; its eliminator is \lc{absurd})}
+\end{array}
+\]
+$\vee$ is the one to dwell on. A value of $A \vee B$ is a boolean \emph{tag} together with a value whose
+\emph{type the tag chooses} --- and choosing a type by a value is large elimination, which the dependent
+eliminator already does. The companion \texttt{deptypes\_sigma.py} builds all four, and checks a witness of
+$\exists\,n{:}\mathbb N,\ 0+n=n$.
+
+% ===========================================================================
+\newpage
+\section{Postulating an axiom: excluded middle}\label{sec:classicalchecker}
+One classical principle stands out: for every proposition, it or its negation --- $A \vee \neg A$. In every
+checker so far this is not \emph{missing}, it is \emph{unprovable}. Constructively you cannot produce, for an
+arbitrary $A$, either a proof or a refutation; excluded middle is independent of the theory. To have it you do
+what Lean does with \lc{Classical.em}: you postulate it.
+
+\paragraph{An axiom is a constant with no rule.} That is the whole new concept. \lc{postulate} checks that a
+type is well-formed, then admits a constant of that type --- carrying no computation rule, because we gave it
+nothing to reduce to.
+\begin{code}
+def postulate(name, T):          # admit  name : T  as an axiom
+    is_type([], {}, T)           # T must be a well-formed type
+    POSTULATES[name] = T
+...
+postulate("em",  Π(A : Type0) A ∨ ¬A)
+\end{code}
+\lc{em} now type-checks wherever an $A \vee \neg A$ is wanted. A type that was uninhabited has an inhabitant.
+
+\paragraph{The cost: computation.} An axiom has no $\iota$-rule, so closed terms get \emph{stuck} on it. A
+constructive disjunction reduces to a tag; the classical one cannot.
+\[ \lc{inl}\,7 \;\rightsquigarrow\; (\lc{true}, 7), \qquad\qquad
+   \lc{em}\,\mathbb N \;\rightsquigarrow\; \lc{em}\,\mathbb N \ \ (\text{stuck}). \]
+The system stays consistent --- the set model, where every set is empty or inhabited, validates \lc{em} ---
+but it loses \textbf{canonicity}: a closed term of type $\mathbb N$ need no longer compute to a numeral.
+That is the classical--constructive trade, in two lines of output. Classical proofs type-check; they need not
+run.
+
+\paragraph{And it is enough.} From \lc{em} alone the toy derives double-negation elimination,
+$\neg\neg A \to A$, the emblem of classical logic --- by cases on $\lc{em}\,A$: on the left, hand back the
+proof; on the right, the refutation contradicts $\neg\neg A$, and \lc{absurd} closes it. The companion
+\texttt{deptypes\_classical.py} checks that \lc{dne}, and still rejects the overreach: \lc{em} does
+\emph{not} prove $\Pi(A{:}\lc{Type})\,A$ (that every type is inhabited), and $\bot$ still has no proof.
+
+\paragraph{Stronger than Lean's, and say so.} One honesty to keep. With no \lc{Prop}, we stated \lc{em} for
+\emph{all} types --- every type is decidable --- where Lean states it only for \lc{Prop}. The all-types form
+is the stronger claim, consistent here only because there is no univalence for it to contradict. The
+direction of the overstatement matters, so the toy's \lc{em} should never be passed off as Lean's.
+
+% ===========================================================================
+\newpage
+\section{Quotient types}\label{sec:quotient}
+A relation is a function $R : A \to A \to \lc{Type}$. For elements $a, b : A$ the type $R\,a\,b$ is the
+proposition that $a$ is related to $b$. Given an existing type $A$ and a relation $R$ on $A$ we can define a
+quotient type $A/R$. Each $a : A$ has a class $[a] : A/R$ (the bracket is a constructor, so $[a]$ is not a variable) and the
+function \lc{sound} makes related elements equal:
+\[ \lc{sound} : R\,a\,b \to [a] = [b]. \]
+
+A function $A/R \to B$ is a function $f : A \to B$ that respects $R$. To give one, give $f$ and a proof $h : \forall a\,b,\; R\,a\,b \to f\,a = f\,b$ that $f$ respects the quotient:
+\[ \lc{lift} : (f : A \to B) \to (\forall a\,b,\; R\,a\,b \to f\,a = f\,b) \to A/R \to B, \qquad \lc{lift}\,f\,h\,[a] = f\,a. \]
+
+\subsection{Reduction rules}\label{sec:reduction}
+We have already met several reduction rules. Each one fires when an eliminator meets a constructor. The checker
+runs them to normalise terms, and so to decide conversion.
+
+\paragraph{Inductive types.} The constructors are the type's own. $\mathbb N$ is built by \lc{zero} and
+\lc{succ}, so its recursor has one rule for each:
+\[ \lc{rec}\,z\,s\,\lc{zero} \;\rightsquigarrow\; z, \qquad \lc{rec}\,z\,s\,(\lc{succ}\,n) \;\rightsquigarrow\; s\,n\,(\lc{rec}\,z\,s\,n). \]
+This is a scheme, not two fixed rules. Each inductive type you declare brings its own constructors and
+recursor, and so its own rules --- \lc{true} and \lc{false} for \lc{Bool}, \lc{nil} and \lc{cons} for lists,
+and so on (section~\ref{sec:geninduction}). There are far more of these than the pair shown.
+
+\paragraph{Equality.} The constructor is \lc{refl}, eliminated by \lc{J}:
+\[ \lc{J}\,d\,\lc{refl} \;\rightsquigarrow\; d. \]
+Equality has one constructor, so one rule: \lc{J} on \lc{refl} returns the value $d$ you supplied for it.
+
+\paragraph{Pairs.} The constructor is a pair $(a,b)$, eliminated by the projections:
+\[ \lc{fst}\,(a,b) \;\rightsquigarrow\; a, \qquad \lc{snd}\,(a,b) \;\rightsquigarrow\; b. \]
+
+\paragraph{Quotients.} The constructor is a class $[a]$, eliminated by \lc{lift}:
+\[ \lc{lift}\,f\,h\,[a] \;\rightsquigarrow\; f\,a. \]
+
+\paragraph{Canonicity.} A \emph{variable} is a name standing in for a term. It is \emph{bound} when a binder
+($\lambda$, $\Pi$, $\forall$) encloses it, and \emph{free} otherwise. A term is \emph{closed} when it has no
+free variables. Canonicity is the property that every closed term reduces to a value built from its type's
+constructors. Every closed term runs down to a constructor, except where it meets a postulated constant with
+no reduction rule. \lc{sound} is such a constant. For example, in $\mathbb N$ with $R$ the same-parity
+relation, both $0$ and $2$ are even, so \lc{sound} proves $[0] = [2]$. This proof is closed, but it is not
+\lc{refl}, the only constructor of equality, and no rule rewrites it.
+
+\medskip
+\begin{center}
+\setlength{\fboxsep}{11pt}%
+\colorbox{bgyellow}{%
+\begin{minipage}{0.9\textwidth}
+\textbf{What remains between here and Lean.}\; Eight checkers now stand in a line: propositional logic, then
+System~T, inductive types, dependent types, the two joined, the universe hierarchy, $\Sigma$, a postulated
+\lc{em}, and quotients. Together they reason constructively and classically. With quotients they build the
+objects discrete mathematics is made of: $\mathbb Z$, $\mathbb Q$, $\mathbb F_q$, group quotients, the plactic
+and Hecke presentations. Four things stay deliberately absent: \lc{Prop} and proof irrelevance,
+\emph{propositional extensionality} (logically equivalent, hence equal), cumulativity, and universe
+polymorphism. \emph{Function extensionality} has left that list. In Lean it is a \emph{theorem}, derived from
+\lc{Quot}. The largest gap is not a feature at all. None of these toys is a \emph{verified} kernel. They are
+trust-me code. The guarantee lives one rung up, in Lean. That is where the strong normalisation of System~T,
+the theorem this whole note circles, is to be machine-checked.
+\end{minipage}}
+\end{center}
+\medskip
 
 % ===========================================================================
 \newpage
