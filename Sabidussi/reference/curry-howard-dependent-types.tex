@@ -1898,20 +1898,29 @@ $\lc{Eq.rec}$ is the \emph{consumer}. It is the eliminator of the \lc{Eq} type -
 and type-checking sees it.
 
 \newpage
-Take \lc{Eq.rec} at its simplest. Equality is an \emph{equivalence relation}: reflexive, symmetric, and
-transitive. Reflexivity needs nothing from the eliminator --- \lc{a = a} is closed by \lc{refl} alone, the
-constructor, consuming no proof. The other two are the first genuine uses of the consumer. Each is a single
-\lc{Eq.rec} against a \lc{refl} base, with a motive that is a plain predicate \lc{α → Prop}, and nothing more.
+Take \lc{Eq.rec} at its simplest. In ordinary mathematics equality is \emph{defined} to be an equivalence
+relation --- a relation decreed reflexive, symmetric, and transitive. Here we decree nothing of the sort. We
+posit two terms, and \emph{derive} those properties as theorems. First, an introduction rule: for every \lc a
+a term
+\[ \lc{refl} : \lc{a = a}. \]
+Second, an elimination rule. Its full form is the $J$ rule above; symmetry and transitivity need only its
+substitution fragment, which for every predicate \lc P reads
+\[ \lc{Eq.rec} : \lc{a = b} \;\to\; \lc{P a} \;\to\; \lc{P b}. \]
+Those two terms are the entire theory of equality. Reflexivity is \lc{refl} itself. Symmetry and transitivity
+are the first genuine uses of the eliminator, built by hand from nothing but these two. The only freedom is the
+choice of motive \lc P.
+
+\paragraph{Symmetry.} We hold $\lc h : \lc{a = b}$ and want a term of $\lc{b = a}$, with only \lc{refl} and
+\lc{Eq.rec} to hand. Choose the motive $\lc{P x} := \lc{x = a}$. Then $\lc{P a}$ is $\lc{a = a}$, which
+\lc{refl} already proves, and $\lc{P b}$ is $\lc{b = a}$, exactly the goal. So feed the eliminator the equation
+\lc h and the base $\lc{refl} : \lc{P a}$:
+\[ \lc{symm} \;:=\; \lc{Eq.rec}\ \lc h\ \lc{refl} \;:\; \lc{P b}, \quad\text{that is}\quad \lc{b = a}. \]
+The proof is a single transport: \lc{refl} carried from \lc a to \lc b along \lc h. In Lean the base is written
+before the equation, and the motive is pinned by hand, so the same term reads:
 \begin{lean}
 theorem symm {a b : α} (h : a = b) : b = a :=
   Eq.rec (motive := fun x _ => x = a) rfl h
 \end{lean}
-The input is \lc h, a proof that \lc{a = b}, and a proof of a proposition about \lc a. \lc{Eq.rec} turns it into
-a proof of a proposition about \lc b. Here \lc P is the motive, and \lc{P x} is \lc{x = a}. So
-\begin{itemize}[leftmargin=1.4em]
-\item \lc{P a} is \lc{a = a}, which is \lc{refl}.
-\item \lc{P b} is \lc{b = a}, what we are looking for.
-\end{itemize}
 
 \paragraph{The implicit inputs.} Only two arguments are explicit: the base \lc{rfl} and the equation \lc h.
 The rest are implicit. The type \lc α is inferred, and so are the two sides of \lc h, \lc a and \lc b. Lean reads
@@ -1919,17 +1928,17 @@ The rest are implicit. The type \lc α is inferred, and so are the two sides of 
 arrives inside \lc h. The motive is implicit too, but Lean cannot infer it from \lc{rfl} and \lc h alone, so we
 pin it by hand with \lc{(motive := ...)}.
 
-Now \lc{trans}, the mirror image.
+\paragraph{Transitivity.} We hold $\lc{h₁} : \lc{a = b}$ and $\lc{h₂} : \lc{b = c}$ and want $\lc{a = c}$, again
+with only the two terms. Consume the second equation, $\lc{h₂}$. Choose the motive $\lc{Q x} := \lc{a = x}$.
+Then $\lc{Q b}$ is $\lc{a = b}$, which is $\lc{h₁}$, and $\lc{Q c}$ is $\lc{a = c}$, the goal. This time the
+base is no reflexivity: it is $\lc{h₁}$. Feed the eliminator $\lc{h₂}$ and that base:
+\[ \lc{trans} \;:=\; \lc{Eq.rec}\ \lc{h₂}\ \lc{h₁} \;:\; \lc{Q c}, \quad\text{that is}\quad \lc{a = c}. \]
+Symmetry's \lc{refl} was only the special case where the base happened to be a reflexivity; in general it is
+whatever proves $\lc{Q b}$. In Lean, base before equation:
 \begin{lean}
 theorem trans {a b c : α} (h₁ : a = b) (h₂ : b = c) : a = c :=
   Eq.rec (motive := fun x _ => a = x) h₁ h₂
 \end{lean}
-This time the input is \lc{h₂}, a proof that \lc{b = c}, and a proof of a proposition about \lc b. \lc{Eq.rec}
-turns it into a proof of a proposition about \lc c. Here \lc Q is the motive, and \lc{Q x} is \lc{a = x}. So
-\begin{itemize}[leftmargin=1.4em]
-\item \lc{Q b} is \lc{a = b}, which is \lc{h₁}.
-\item \lc{Q c} is \lc{a = c}, what we are looking for.
-\end{itemize}
 
 \paragraph{The implicit inputs.} The pattern repeats, but watch which equation is consumed. Here \lc{Eq.rec}
 runs on \lc{h₂}, of type \lc{b = c}. The base is taken at the left side \lc b. So the base must prove \lc{a = b},
